@@ -15,13 +15,15 @@ async function main(): Promise<void> {
   if (!pending) { window.close(); return; }
   const target = pending.target;
   let busy = false;
-  $('host').textContent = target.vm ? `${target.vm}, ${target.host}` : target.host;
+  $('host').textContent = target.vm || target.host;
+  $('address').textContent = target.vm ? target.host : '';
   text.value = pending.text;
 
   const refresh = (): void => {
     const c = checkText(text.value, settings.layout);
     showChecks($('checks'), c, text.value, t => { text.value = t; refresh(); });
     yes.textContent = c.danger.length ? 'Всё равно напечатать' : 'Напечатать';
+    yes.classList.toggle('risk', c.danger.length > 0);
   };
   refresh();
   text.addEventListener('input', () => { $('msg').textContent = ''; refresh(); });

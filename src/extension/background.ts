@@ -79,7 +79,7 @@ async function paste(tabId: number): Promise<PasteReply> {
       const key = `pending-${crypto.randomUUID()}`;
       await chrome.storage.session.set({ [key]: { text, target: found.target } });
       try {
-        await chrome.windows.create({ url: `confirm.html#${key}`, type: 'popup', width: 500, height: 560 });
+        await chrome.windows.create({ url: `confirm.html#${key}`, type: 'popup', width: 500, height: 640 });
       } catch (e) {
         await chrome.storage.session.remove(key);
         throw e;

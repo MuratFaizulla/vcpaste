@@ -1,9 +1,13 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>Проверьте текст – vCPaste</title><link rel="stylesheet" href="styles.css"></head>
 <body class="confirm">
-<header class="bar"><img src="icons/icon-32.png" width="24" height="24" alt=""><h1>Проверьте текст</h1></header>
+<header class="bar"><img src="icons/logo.svg" width="26" height="26" alt=""><h1>Проверьте текст</h1></header>
+<div class="vm" data-kind="ready">
+  <svg class="vmicon" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="24" height="17" rx="2"/><path d="M10 26h10M15 21v5"/><circle cx="25" cy="22" r="6.5"/><path class="play" d="M23.4 19.3v5.4l4.2-2.7z"/></svg>
+  <div class="vmname"><b id="host"></b><span id="address"></span></div>
+  <span>Куда печатаем</span>
+</div>
 <main>
-  <p class="hint">Консоль: <b id="host"></b></p>
   <div id="checks" aria-live="polite"></div>
   <label for="text">Будет напечатано</label>
   <textarea id="text" spellcheck="false"></textarea>

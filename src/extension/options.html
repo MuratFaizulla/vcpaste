@@ -1,22 +1,28 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>Настройки vCPaste</title><link rel="stylesheet" href="styles.css"></head>
 <body class="options">
-<header class="bar"><img src="icons/icon-32.png" width="24" height="24" alt=""><h1>vCPaste</h1></header>
+<header class="bar"><img src="icons/logo.svg" width="26" height="26" alt=""><h1>vCPaste: настройки</h1></header>
 <main>
+  <section class="card">
   <h2>Печать</h2>
-  <label for="layout">Раскладка клавиатуры внутри ВМ</label><select id="layout"></select>
-  <label for="speed">Скорость</label><select id="speed"></select>
+  <div class="field"><label for="layout">Раскладка клавиатуры внутри ВМ</label><select id="layout"></select></div>
+  <div class="field"><label for="speed">Скорость</label><select id="speed"></select></div>
   <label class="check"><input type="checkbox" id="confirmAlways"> Всегда показывать текст перед печатью по Ctrl+Shift+V</label>
   <label class="check"><input type="checkbox" id="floating"> Показывать кнопку vCPaste в углу консоли</label>
+  </section>
+  <section class="card">
   <h2>Где работает Ctrl+Shift+V</h2>
   <p class="hint">На остальных сайтах сочетание работает как обычно.</p>
   <ul id="sites"></ul>
   <form id="siteForm" class="row" novalidate><input id="site" placeholder="vcenter.example.kz" aria-label="Адрес vCenter или vCloud" autocomplete="off"><button class="outline">Добавить</button></form>
   <div id="siteError" class="error" aria-live="polite"></div>
+  </section>
+  <section class="card">
   <h2>Команды</h2>
   <p class="hint">Файлом можно поделиться с коллегами. При загрузке команды добавятся к вашим.</p>
-  <div class="row"><button id="export" class="outline">Сохранить в файл</button><button id="import" class="outline">Загрузить из файла</button><button id="reset" class="link">Вернуть стандартные</button><input type="file" id="file" accept="application/json,.json" hidden></div>
+  <div class="row"><button id="export" class="outline">Сохранить в файл</button><button id="import" class="outline">Загрузить из файла</button><button id="reset" class="link act">Вернуть стандартные</button><input type="file" id="file" accept="application/json,.json" hidden></div>
   <div id="cmdMsg" class="hint" aria-live="polite"></div>
+  </section>
 </main>
 <script src="options.js"></script>
 </body></html>

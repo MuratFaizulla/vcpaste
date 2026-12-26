@@ -4,7 +4,7 @@ import { filterCommands, type Command } from './library';
 import { cancelTyping, errorMessage, findConsole, getStatus, startTyping, waitForJob, type Target } from './sender';
 import { loadSettings, updateCommands, type Settings } from './settings';
 import { TYPES, fieldError, parseFields, render, renderParts } from './template';
-import { $, h, showChecks } from './ui';
+import { $, PENCIL, h, icon, showChecks } from './ui';
 
 /** True inside the floating panel of the console page, false in the toolbar popup. */
 const embedded = window.top !== window;
@@ -107,6 +107,7 @@ function refreshPaste(): void {
   const c = checkText(text.value, settings.layout);
   showChecks($('checks'), c, text.value, t => { text.value = t; refreshPaste(); }, enter.checked);
   $('send').textContent = c.danger.length ? 'Всё равно напечатать' : 'Напечатать';
+  $('send').classList.toggle('risk', c.danger.length > 0);
 }
 text.addEventListener('input', refreshPaste);
 enter.addEventListener('change', refreshPaste);
@@ -146,7 +147,9 @@ function drawList(): void {
   $('list').replaceChildren(...found.map(cmd => {
     const row = h('div', 'cmd');
     const b = h('button', 'item');
-    const change = h('button', 'link', 'Изменить');
+    const change = h('button', 'pen');
+    change.title = 'Изменить';
+    change.append(icon(PENCIL));
     change.setAttribute('aria-label', `Изменить: ${cmd.name}`);
     change.addEventListener('click', () => { current = cmd; openEdit(cmd); });
     const code = h('code');
@@ -157,6 +160,7 @@ function drawList(): void {
     row.append(b, change);
     return row;
   }));
+  $('count').textContent = `Команд: ${found.length}`;
   if (!found.length) $('list').append(h('p', 'empty', 'Такой команды нет. Её можно добавить.'));
 }
 $('search').addEventListener('input', drawList);
@@ -176,6 +180,7 @@ function drawPreview(): void {
   // Empty fields show their Russian name, so letters are checked on submit only
   showChecks($('dChecks'), { ...c, bad: [] }, '', () => undefined);
   $('dSend').textContent = c.danger.length ? 'Всё равно напечатать' : 'Напечатать';
+  $('dSend').classList.toggle('risk', c.danger.length > 0);
 }
 
 /** Simple commands are typed at once, the rest are shown first. Enter is never pressed. */
@@ -324,8 +329,9 @@ async function init(): Promise<void> {
   }
   target = found.target;
   $('target').dataset.kind = 'ready';
-  $('tTitle').textContent = 'Консоль готова';
-  $('tDetail').textContent = target.vm ? `${target.vm}, ${target.host}` : target.host;
+  $('tTitle').textContent = $('tTitle').title = target.vm || target.host;
+  $('tDetail').textContent = target.vm ? target.host : '';
+  $('tState').textContent = 'Консоль готова';
   void offerHotkey(target.host);
   if ((await getStatus(target))?.running) void follow(target, async () => undefined);
 }

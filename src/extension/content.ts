@@ -14,6 +14,12 @@ if (!w.__vcPasteLoaded) {
   const FONT = '14px/1.4 Ubuntu,"Segoe UI",system-ui,sans-serif';
   const cancel = (): void => { void chrome.runtime.sendMessage({ to: 'background', type: 'cancel' }).catch(() => undefined); };
 
+  const svgNode = (tag: string, attrs: Record<string, string>): SVGElement => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+
   // ---------- Notices ----------
 
   let toastHost: HTMLElement | null = null;
@@ -28,15 +34,19 @@ if (!w.__vcPasteLoaded) {
     const root = toastHost.attachShadow({ mode: 'open' });
     const css = document.createElement('style');
     css.textContent = `:host{all:initial;position:fixed;z-index:2147483647;left:50%;bottom:20px;transform:translateX(-50%)}
-      div{display:flex;align-items:center;gap:12px;max-width:360px;padding:10px 14px;border-radius:3px;background:#1b2a32;color:#fff;font:${FONT};border:1px solid #4a5c67}
-      i{width:8px;height:16px;flex:none;background:${kind === 'err' ? '#f8876f' : kind === 'ok' ? '#8bd36a' : '#49afd9'}}
-      button{font:inherit;color:#1b2a32;background:#fff;border:0;border-radius:3px;padding:4px 10px;cursor:pointer}
-      button:focus-visible{outline:2px solid #49afd9;outline-offset:2px}`;
+      div{display:flex;align-items:center;gap:12px;min-height:44px;box-sizing:border-box;max-width:380px;padding:5px 14px;border-radius:3px;background:#1b2a32;color:#fff;font:${FONT};border:1px solid #4a5c67}
+      svg{width:18px;height:18px;flex:none;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;stroke:${kind === 'err' ? '#f8876f' : kind === 'ok' ? '#85c81a' : '#49afd9'}}
+      button{font:500 12px/1 Ubuntu,"Segoe UI",system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#49afd9;background:none;border:1px solid #49afd9;border-radius:3px;height:32px;padding:0 14px;cursor:pointer}
+      button:hover{background:#324f61;color:#fff}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+      @media (prefers-reduced-motion:no-preference){.work{animation:turn 1s linear infinite}}@keyframes turn{to{transform:rotate(1turn)}}`;
     const box = document.createElement('div');
     box.setAttribute('role', 'status');
     const label = document.createElement('span');
     label.textContent = text;
-    box.append(document.createElement('i'), label);
+    const sign = svgNode('svg', { viewBox: '0 0 16 16', class: kind, 'aria-hidden': 'true' });
+    sign.append(svgNode('path', { d: kind === 'work' ? 'M8 1.7a6.3 6.3 0 1 0 6.3 6.3' : 'M8 1.7a6.3 6.3 0 1 0 0 12.6A6.3 6.3 0 1 0 8 1.7z' }));
+    if (kind !== 'work') sign.append(svgNode('path', { d: kind === 'ok' ? 'M5 8.2l2.1 2.1L11 6' : 'M8 4.5v4.2M8 11.2v.1' }));
+    box.append(sign, label);
     if (stop) {
       const b = document.createElement('button');
       b.textContent = 'Стоп';
@@ -50,7 +60,7 @@ if (!w.__vcPasteLoaded) {
 
   let slow: ReturnType<typeof setTimeout> | undefined;
   /** Shows "typing" with a stop button, but only if it takes a moment. */
-  const typing = (): void => { clearTimeout(slow); slow = setTimeout(() => toast('Печатаю…', 'work', cancel), 400); };
+  const typing = (): void => { clearTimeout(slow); slow = setTimeout(() => toast('Печатаю… Esc остановит', 'work', cancel), 400); };
 
   // ---------- Ctrl+Shift+V ----------
 
@@ -162,26 +172,33 @@ if (!w.__vcPasteLoaded) {
     const css = document.createElement('style');
     css.textContent = `:host{all:initial}[hidden]{display:none!important}
       button,iframe{position:fixed;z-index:2147483646;box-sizing:border-box}
-      button{width:${SIZE}px;height:${SIZE}px;padding:0;border:0;background:none;cursor:grab;touch-action:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+      button{width:${SIZE}px;height:${SIZE}px;padding:6px;border:1px solid #4a5c67;border-radius:4px;background:#1b2a32;cursor:grab;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+      button:hover{border-color:#49afd9}
       button:active{cursor:grabbing}button svg{display:block;width:100%;height:100%;pointer-events:none}
-      button:focus-visible{outline:2px solid #fff;outline-offset:1px;border-radius:8px}
+      button:focus-visible{outline:2px solid #fff;outline-offset:1px}
       iframe{border:1px solid #4a5c67;border-radius:4px;background:#1b2a32;box-shadow:0 4px 18px rgba(0,0,0,.5);color-scheme:light dark}
       iframe.drag{pointer-events:none}`;
     const button = document.createElement('button');
     button.title = 'vCPaste: нажмите, чтобы открыть, или перетащите';
     button.setAttribute('aria-label', 'Открыть или свернуть vCPaste');
     button.setAttribute('aria-expanded', 'false');
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 128 128');
-    const shape = (tag: string, attrs: Record<string, string>): void => {
-      const n = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-      svg.append(n);
-    };
-    shape('rect', { x: '6', y: '10', width: '116', height: '112', rx: '20', fill: '#003d59' });
-    shape('rect', { x: '6', y: '6', width: '116', height: '102', rx: '20', fill: '#49afd9' });
-    shape('path', { d: 'M36 32 64 82 92 32', fill: 'none', stroke: '#fff', 'stroke-width': '16' });
+    // Same picture as icons/logo.svg: a page may forbid images from other addresses
+    const svg = svgNode('svg', { viewBox: '192 124 960 960', 'aria-hidden': 'true' });
+    const LOGO: [string, Record<string, string>][] = [
+      ['rect', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', x: '262', y: '301', width: '730', height: '741', rx: '90' }],
+      ['rect', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', x: '408', y: '262', width: '438', height: '139', rx: '38' }],
+      ['path', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', d: 'M487 270V262A143 143 0 0 1 767 262V270Z' }],
+      ['rect', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', x: '372', y: '540', width: '690', height: '530', rx: '80' }],
+      ['rect', { fill: '#1b2a32', x: '262', y: '301', width: '730', height: '741', rx: '90' }],
+      ['rect', { x: '340', y: '380', width: '574', height: '580', rx: '24', fill: '#ffffff' }],
+      ['rect', { fill: '#1b2a32', x: '408', y: '262', width: '438', height: '160', rx: '38' }],
+      ['path', { fill: '#1b2a32', d: 'M487 270V262A143 143 0 0 1 767 262V270Z' }],
+      ['rect', { x: '330', y: '498', width: '774', height: '614', rx: '110', fill: '#ffffff' }],
+      ['rect', { x: '382', y: '550', width: '670', height: '510', rx: '70', fill: '#1b2a32' }],
+      ['path', { d: 'M490 684L632 800L490 916', fill: 'none', stroke: '#ffffff', 'stroke-width': '84', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+      ['rect', { x: '690', y: '874', width: '230', height: '84', rx: '20', fill: '#49b8ea' }],
+    ];
+    svg.append(...LOGO.map(([tag, attrs]) => svgNode(tag, attrs)));
     button.append(svg);
     const frame = document.createElement('iframe');
     frame.hidden = true;

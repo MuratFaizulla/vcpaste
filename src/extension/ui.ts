@@ -26,15 +26,37 @@ const RU: Record<string, string> = { us: 'Английская (US)', uk: 'Ан�
 export const layoutItems = LAYOUT_CHOICES.map(l => ({ id: l.id, name: RU[l.id] ?? l.name }));
 export const speedItems = Object.entries(SPEED_NAMES).map(([id, name]) => ({ id, name }));
 
+/** A 16 px line icon. Paths are constants from this code, never user text. */
+export function icon(...paths: string[]): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+export const PENCIL = 'M3 13l.6-2.8L10.8 3 13 5.2 5.8 12.4z';
+const SIGN = { danger: ['M8 1.7a6.3 6.3 0 1 0 0 12.6A6.3 6.3 0 1 0 8 1.7z', 'M8 4.5v4.2M8 11.2v.1'], warn: ['M8 2L14.5 13.5h-13z', 'M8 6.5v3.2M8 11.7v.1'] };
+
+function alertBox(kind: keyof typeof SIGN, text: string): HTMLElement {
+  const a = h('div', `alert ${kind}`);
+  a.append(icon(...SIGN[kind]), h('span', '', text));
+  return a;
+}
+
 /** Shows what may go wrong with the text. onFix gets the corrected text. */
 export function showChecks(box: HTMLElement, c: CheckResult, text: string, onFix: (t: string) => void, enter = false): void {
   box.replaceChildren();
-  if (c.tooLong) box.append(h('div', 'alert danger', `Слишком длинный текст: ${c.chars.toLocaleString('ru')} символов, а можно до ${MAX_CHARS.toLocaleString('ru')}.`));
-  if (c.tab) box.append(h('div', 'alert warn', 'В тексте есть Tab. Он перейдёт в следующее поле или дополнит имя в терминале.'));
+  if (c.tooLong) box.append(alertBox('danger', `Слишком длинный текст: ${c.chars.toLocaleString('ru')} символов, а можно до ${MAX_CHARS.toLocaleString('ru')}.`));
+  if (c.tab) box.append(alertBox('warn', 'В тексте есть Tab. Он перейдёт в следующее поле или дополнит имя в терминале.'));
   if (c.bad.length) {
-    const a = h('div', 'alert danger');
-    const shown = c.bad.slice(0, 6).map(charName).join(', ') + (c.bad.length > 6 ? ' и другие' : '');
-    a.append(h('span', '', `Этих символов нет в раскладке ВМ: ${shown}.`));
+        const shown = c.bad.slice(0, 6).map(charName).join(', ') + (c.bad.length > 6 ? ' и другие' : '');
+    const a = alertBox('danger', `Этих символов нет в раскладке ВМ: ${shown}.`);
     if (c.fixable) {
       const b = h('button', 'link', 'Заменить похожими');
       b.addEventListener('click', () => onFix(fixLookalikes(text)));
@@ -42,8 +64,8 @@ export function showChecks(box: HTMLElement, c: CheckResult, text: string, onFix
     }
     box.append(a);
   }
-  if (c.danger.length) box.append(h('div', 'alert danger', `Осторожно: команда ${c.danger.join(', ')}.`));
+  if (c.danger.length) box.append(alertBox('danger', `Осторожно: команда ${c.danger.join(', ')}.`));
   if (c.lines > 1) {
-    box.append(h('div', 'alert warn', `${plural(c.lines, 'строка', 'строки', 'строк')}. В терминале ${enter ? 'каждая строка' : 'каждая строка, кроме последней,'} выполнится сразу.`));
+    box.append(alertBox('warn', `${plural(c.lines, 'строка', 'строки', 'строк')}. В терминале ${enter ? 'каждая строка' : 'каждая строка, кроме последней,'} выполнится сразу.`));
   }
 }

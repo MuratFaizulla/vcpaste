@@ -12,7 +12,7 @@ async function drawSites(): Promise<void> {
   const origins = (await chrome.permissions.getAll()).origins ?? [];
   $('sites').replaceChildren(...origins.map(o => {
     const li = h('li', 'row between');
-    const b = h('button', 'link red', 'Убрать');
+    const b = h('button', 'link act red', 'Убрать');
     b.addEventListener('click', () => { void chrome.permissions.remove({ origins: [o] }).then(drawSites); });
     li.append(h('code', '', o.replace(/^https:\/\/|\/\*$/g, '')), b);
     return li;
