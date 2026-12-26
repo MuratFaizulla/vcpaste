@@ -1,9 +1,13 @@
-import { checkText, trimEnd } from './checks';
+import { checkText, needsConfirm, trimEnd } from './checks';
+import type { PanelNews } from './content';
 import { filterCommands, type Command } from './library';
 import { cancelTyping, errorMessage, findConsole, getStatus, startTyping, waitForJob, type Target } from './sender';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { TYPES, fieldError, parseFields, render, renderParts } from './template';
 import { $, h, showChecks } from './ui';
+
+/** True inside the floating panel of the console page, false in the toolbar popup. */
+const embedded = window.top !== window;
 
 let settings: Settings;
 let target: Target | null = null;
@@ -29,20 +33,30 @@ function requireTarget(): Target | null {
   return target;
 }
 
+/** Tells the console page to fold the panel or show a notice. */
+function tell(m: PanelNews): void {
+  if (embedded && target) void chrome.tabs.sendMessage(target.tabId, { to: 'content', ...m }, { frameId: target.frameId }).catch(() => undefined);
+}
+
 async function follow(t: Target, start: () => Promise<unknown>): Promise<boolean> {
   running = true;
   try {
     await start();
+    tell({ type: 'typing' });
     note('Печатаю…', 'work');
     const end = await waitForJob(t, s => {
       const bar = $<HTMLProgressElement>('jobBar');
       bar.max = Math.max(1, s.total);
       bar.value = s.sent;
     });
-    note(end.cancelled ? 'Остановлено. Проверьте, что успело напечататься.' : 'Напечатано.', end.cancelled ? 'err' : 'ok');
+    const msg = end.cancelled ? 'Остановлено. Проверьте, что успело напечататься.' : 'Напечатано.';
+    note(msg, end.cancelled ? 'err' : 'ok');
+    tell({ type: end.cancelled ? 'error' : 'done', msg });
+    if (embedded) { $('job').hidden = true; if (!end.cancelled && !$('detail').hidden) { show('home'); openTab('tabCmds'); } }
     return !end.cancelled;
   } catch (e) {
     note(errorMessage(e), 'err');
+    tell({ type: 'error', msg: errorMessage(e) });
     return false;
   } finally {
     running = false;
@@ -129,12 +143,17 @@ function drawList(): void {
   }));
   const found = filterCommands(settings.commands, $<HTMLInputElement>('search').value, group);
   $('list').replaceChildren(...found.map(cmd => {
+    const row = h('div', 'cmd');
     const b = h('button', 'item');
+    const change = h('button', 'link', 'Изменить');
+    change.setAttribute('aria-label', `Изменить: ${cmd.name}`);
+    change.addEventListener('click', () => { current = cmd; openEdit(cmd); });
     const code = h('code');
     highlighted(code, cmd.template, Object.fromEntries(parseFields(cmd.template).map(f => [f.name, ''])));
     b.append(h('span', 'name', cmd.name), code);
-    b.addEventListener('click', () => openCommand(cmd));
-    return b;
+    b.addEventListener('click', () => choose(cmd));
+    row.append(b, change);
+    return row;
   }));
   if (!found.length) $('list').append(h('p', 'empty', 'Такой команды нет. Её можно добавить.'));
 }
@@ -155,6 +174,13 @@ function drawPreview(): void {
   // Empty fields show their Russian name, so letters are checked on submit only
   showChecks($('dChecks'), { ...c, bad: [] }, '', () => undefined);
   $('dSend').textContent = c.danger.length ? 'Всё равно напечатать' : 'Напечатать';
+}
+
+/** Simple commands are typed at once, the rest are shown first. Enter is never pressed. */
+function choose(cmd: Command): void {
+  const text = render(cmd.template, {});
+  if (parseFields(cmd.template).length || needsConfirm(checkText(text, settings.layout))) openCommand(cmd);
+  else void type(text);
 }
 
 function openCommand(cmd: Command): void {
@@ -248,7 +274,17 @@ $('eDelete').addEventListener('click', async () => {
 
 // ---------- Start ----------
 
-$('options').addEventListener('click', () => { void chrome.runtime.openOptionsPage().then(() => window.close()); });
+$('options').addEventListener('click', () => { void chrome.runtime.openOptionsPage().then(() => (embedded ? tell({ type: 'collapse' }) : window.close())); });
+$('collapse').addEventListener('click', () => tell({ type: 'collapse' }));
+document.addEventListener('keydown', e => { if (embedded && e.key === 'Escape') tell({ type: 'collapse' }); });
+
+/** Any site can put popup.html into a frame, so only sites the user allowed may show it. */
+async function mayShow(): Promise<boolean> {
+  if (!embedded) return true;
+  const origins = [...location.ancestorOrigins];
+  if (!origins.length || origins.some(o => !o.startsWith('https://'))) return false;
+  return chrome.permissions.contains({ origins: origins.map(o => `https://${new URL(o).hostname}/*`) });
+}
 
 async function offerHotkey(host: string): Promise<void> {
   const origins = [`https://${host}/*`];
@@ -262,15 +298,19 @@ async function offerHotkey(host: string): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  if (!(await mayShow())) { document.body.replaceChildren(); return; }
+  document.body.classList.toggle('embedded', embedded);
+  document.body.classList.add('shown');
+  $('collapse').hidden = !embedded;
   settings = await loadSettings();
   drawList();
   refreshPaste();
   const { tab } = await chrome.storage.session.get('tab') as { tab?: string };
-  openTab(TABS.some(([t]) => t === tab) ? tab! : 'tabPaste');
+  openTab(TABS.some(([t]) => t === tab) ? tab! : embedded ? 'tabCmds' : 'tabPaste');
 
   // "?tab=" is only used by the automated test
   const forced = Number(new URLSearchParams(location.search).get('tab'));
-  const id = forced || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+  const id = embedded ? (await chrome.tabs.getCurrent())?.id : forced || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   if (id === undefined) return;
   const found = await findConsole(id);
   if ('error' in found) {

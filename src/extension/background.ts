@@ -89,6 +89,10 @@ chrome.runtime.onMessage.addListener((msg: { to?: string; type?: string }, sende
   const tabId = sender.tab?.id;
   if (msg?.to !== 'background' || sender.id !== chrome.runtime.id || tabId === undefined) return;
   if (msg.type === 'paste') { void paste(tabId).then(reply); return true; }
+  if (msg.type === 'hasConsole') {
+    void findConsole(tabId).then(f => reply('target' in f && f.target.frameId === sender.frameId), () => reply(false));
+    return true;
+  }
   if (msg.type === 'cancel') {
     void findConsole(tabId).then(f => ('target' in f ? cancelTyping(f.target) : undefined)).then(() => reply(null), () => reply(null));
     return true;

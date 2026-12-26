@@ -5,6 +5,7 @@ import type { Speed } from './script';
 import { $, fillSelect, h, layoutItems, speedItems } from './ui';
 
 const layout = $<HTMLSelectElement>('layout'), speed = $<HTMLSelectElement>('speed');
+const floating = $<HTMLInputElement>('floating');
 const always = $<HTMLInputElement>('confirmAlways'), site = $<HTMLInputElement>('site'), file = $<HTMLInputElement>('file');
 
 async function drawSites(): Promise<void> {
@@ -24,10 +25,12 @@ async function init(): Promise<void> {
   fillSelect(layout, layoutItems, s.layout);
   fillSelect(speed, speedItems, s.speed);
   always.checked = s.confirmAlways;
+  floating.checked = s.floating;
   await drawSites();
 }
 layout.addEventListener('change', () => void saveSettings({ layout: layout.value }));
 speed.addEventListener('change', () => void saveSettings({ speed: speed.value as Speed }));
+floating.addEventListener('change', () => void saveSettings({ floating: floating.checked }));
 always.addEventListener('change', () => void saveSettings({ confirmAlways: always.checked }));
 
 site.addEventListener('input', () => { $('siteError').textContent = ''; });

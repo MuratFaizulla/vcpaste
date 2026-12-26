@@ -1,25 +1,34 @@
-// Runs only on sites the user allowed. Catches Ctrl+Shift+V and shows a short notice.
-// It never sees the clipboard text.
+// Runs only on sites the user allowed. Catches Ctrl+Shift+V and shows the floating
+// button with the command panel. It never sees the clipboard text.
 
 import type { PasteReply } from './background';
+
+/** Messages from the panel (popup.html inside the iframe). */
+export type PanelNews = { type: 'typing' | 'collapse' } | { type: 'done' | 'error'; msg: string };
+type PanelMessage = PanelNews & { to: 'content' };
 
 const w = window as unknown as { __vcPasteLoaded?: boolean };
 if (!w.__vcPasteLoaded) {
   w.__vcPasteLoaded = true;
 
-  let host: HTMLElement | null = null;
+  const FONT = '14px/1.4 Ubuntu,"Segoe UI",system-ui,sans-serif';
+  const cancel = (): void => { void chrome.runtime.sendMessage({ to: 'background', type: 'cancel' }).catch(() => undefined); };
+
+  // ---------- Notices ----------
+
+  let toastHost: HTMLElement | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const hideToast = (): void => { clearTimeout(hideTimer); toastHost?.remove(); toastHost = null; };
+
   const toast = (text: string, kind: 'work' | 'ok' | 'err', stop?: () => void): void => {
-    clearTimeout(hideTimer);
-    host?.remove();
-    host = document.createElement('div');
-    host.id = 'vcpaste-toast';
-    const root = host.attachShadow({ mode: 'open' });
+    hideToast();
+    toastHost = document.createElement('div');
+    toastHost.id = 'vcpaste-toast';
+    const root = toastHost.attachShadow({ mode: 'open' });
     const css = document.createElement('style');
-    css.textContent = `:host{all:initial;position:fixed;z-index:2147483647;right:20px;bottom:20px}
-      div{display:flex;align-items:center;gap:12px;max-width:360px;padding:10px 14px;border-radius:3px;background:#1b2a32;color:#fff;
-      font:14px/1.4 Ubuntu,"Segoe UI",system-ui,sans-serif;border:1px solid #4a5c67}
+    css.textContent = `:host{all:initial;position:fixed;z-index:2147483647;left:50%;bottom:20px;transform:translateX(-50%)}
+      div{display:flex;align-items:center;gap:12px;max-width:360px;padding:10px 14px;border-radius:3px;background:#1b2a32;color:#fff;font:${FONT};border:1px solid #4a5c67}
       i{width:8px;height:16px;flex:none;background:${kind === 'err' ? '#f8876f' : kind === 'ok' ? '#8bd36a' : '#49afd9'}}
       button{font:inherit;color:#1b2a32;background:#fff;border:0;border-radius:3px;padding:4px 10px;cursor:pointer}
       button:focus-visible{outline:2px solid #49afd9;outline-offset:2px}`;
@@ -35,9 +44,15 @@ if (!w.__vcPasteLoaded) {
       box.append(b);
     }
     root.append(css, box);
-    document.documentElement.append(host);
-    if (kind !== 'work') hideTimer = setTimeout(() => host?.remove(), kind === 'err' ? 5000 : 2000);
+    document.documentElement.append(toastHost);
+    if (kind !== 'work') hideTimer = setTimeout(hideToast, kind === 'err' ? 5000 : 2000);
   };
+
+  let slow: ReturnType<typeof setTimeout> | undefined;
+  /** Shows "typing" with a stop button, but only if it takes a moment. */
+  const typing = (): void => { clearTimeout(slow); slow = setTimeout(() => toast('Печатаю…', 'work', cancel), 400); };
+
+  // ---------- Ctrl+Shift+V ----------
 
   let active = false;
 
@@ -59,11 +74,10 @@ if (!w.__vcPasteLoaded) {
     active = true;
     try {
       await released();
-      // Only show "typing" if it takes a moment
-      const slow = setTimeout(() => toast('Печатаю…', 'work', () => { void chrome.runtime.sendMessage({ to: 'background', type: 'cancel' }); }), 400);
+      typing();
       let r: PasteReply;
       try { r = await chrome.runtime.sendMessage({ to: 'background', type: 'paste' }) as PasteReply; } finally { clearTimeout(slow); }
-      if (r.state === 'confirm') host?.remove();
+      if (r.state === 'confirm') hideToast();
       else if (r.state === 'error') toast(r.msg, 'err');
       else if (r.state === 'cancelled') toast('Остановлено', 'err');
       else toast(`Напечатано, символов: ${r.chars}`, 'ok');
@@ -82,4 +96,153 @@ if (!w.__vcPasteLoaded) {
     e.stopImmediatePropagation();
     if (!active && !e.repeat) void run();
   }, true);
+
+  // ---------- Floating button and panel ----------
+
+  const SIZE = 44, GAP = 8, EDGE = 12;
+  let float: { host: HTMLElement; button: HTMLButtonElement; frame: HTMLIFrameElement } | null = null;
+  let pos: { x: number; y: number } | null = null; // 0..1 of the free space, so it survives resizing
+  let before: HTMLElement | null = null;
+
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+
+  const place = (): void => {
+    if (!float) return;
+    const { x, y } = pos ?? { x: 1, y: 1 };
+    const left = EDGE + x * Math.max(0, innerWidth - SIZE - 2 * EDGE);
+    const top = EDGE + y * Math.max(0, innerHeight - SIZE - 2 * EDGE);
+    Object.assign(float.button.style, { left: `${left}px`, top: `${top}px` });
+    const below = top + SIZE / 2 < innerHeight / 2;
+    const room = below ? innerHeight - (top + SIZE + GAP) - EDGE : top - GAP - EDGE;
+    const width = Math.min(440, innerWidth - 2 * EDGE), height = clamp(room, 200, 540);
+    Object.assign(float.frame.style, {
+      width: `${width}px`, height: `${height}px`,
+      left: `${clamp(left + SIZE - width, EDGE, innerWidth - width - EDGE)}px`,
+      top: `${below ? top + SIZE + GAP : top - GAP - height}px`,
+    });
+  };
+
+  const isOpen = (): boolean => !!float && !float.frame.hidden;
+
+  const setOpen = (open: boolean): void => {
+    if (!float || open === isOpen()) return;
+    if (open) {
+      before = document.activeElement as HTMLElement | null;
+      if (!float.frame.src) float.frame.src = chrome.runtime.getURL('popup.html');
+    }
+    float.frame.hidden = !open;
+    float.button.setAttribute('aria-expanded', String(open));
+    place();
+    if (open) float.frame.focus();
+    else before?.focus({ preventScroll: true }); // back to the console, so the user can press Enter
+  };
+
+  const createFloat = (): void => {
+    if (float) return;
+    const host = document.createElement('div');
+    host.id = 'vcpaste-float';
+    const root = host.attachShadow({ mode: 'open' });
+    const css = document.createElement('style');
+    css.textContent = `:host{all:initial}[hidden]{display:none!important}
+      button,iframe{position:fixed;z-index:2147483646;box-sizing:border-box}
+      button{width:${SIZE}px;height:${SIZE}px;padding:0;border:0;background:none;cursor:grab;touch-action:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+      button:active{cursor:grabbing}button svg{display:block;width:100%;height:100%;pointer-events:none}
+      button:focus-visible{outline:2px solid #fff;outline-offset:1px;border-radius:8px}
+      iframe{border:1px solid #4a5c67;border-radius:4px;background:#1b2a32;box-shadow:0 4px 18px rgba(0,0,0,.5);color-scheme:light dark}
+      iframe.drag{pointer-events:none}`;
+    const button = document.createElement('button');
+    button.title = 'vCPaste: нажмите, чтобы открыть, или перетащите';
+    button.setAttribute('aria-label', 'Открыть или свернуть vCPaste');
+    button.setAttribute('aria-expanded', 'false');
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 128 128');
+    const shape = (tag: string, attrs: Record<string, string>): void => {
+      const n = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      svg.append(n);
+    };
+    shape('rect', { x: '6', y: '10', width: '116', height: '112', rx: '20', fill: '#003d59' });
+    shape('rect', { x: '6', y: '6', width: '116', height: '102', rx: '20', fill: '#49afd9' });
+    shape('path', { d: 'M36 32 64 82 92 32', fill: 'none', stroke: '#fff', 'stroke-width': '16' });
+    button.append(svg);
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.title = 'vCPaste';
+
+    let drag: { dx: number; dy: number; x0: number; y0: number; moved: boolean } | null = null;
+    let suppressClick = false;
+    button.addEventListener('pointerdown', e => {
+      suppressClick = false;
+      if (e.button !== 0) return;
+      const r = button.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+      button.setPointerCapture(e.pointerId);
+    });
+    button.addEventListener('mousedown', e => e.preventDefault()); // keep focus in the console
+    button.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+      drag.moved = true;
+      frame.classList.add('drag');
+      pos = {
+        x: clamp((e.clientX - drag.dx - EDGE) / Math.max(1, innerWidth - SIZE - 2 * EDGE), 0, 1),
+        y: clamp((e.clientY - drag.dy - EDGE) / Math.max(1, innerHeight - SIZE - 2 * EDGE), 0, 1),
+      };
+      place();
+    });
+    const drop = (): void => {
+      if (drag?.moved) { suppressClick = true; void chrome.storage.local.set({ floatPos: pos }).catch(() => undefined); }
+      drag = null;
+      frame.classList.remove('drag');
+    };
+    button.addEventListener('pointerup', drop);
+    button.addEventListener('pointercancel', drop);
+    button.addEventListener('click', e => {
+      if (!e.isTrusted || suppressClick) { suppressClick = false; return; }
+      if (!chrome.runtime?.id) { toast('Расширение обновилось. Перезагрузите вкладку.', 'err'); return; }
+      setOpen(!isOpen());
+    });
+    // The console must not get clicks and keys meant for the button
+    for (const t of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'wheel', 'keydown', 'keyup', 'keypress']) {
+      host.addEventListener(t, e => e.stopPropagation());
+    }
+    root.append(css, frame, button);
+    float = { host, button, frame };
+    document.documentElement.append(host);
+    place();
+  };
+
+  window.addEventListener('resize', place);
+
+  let enabled = false;
+  /** Adds the button once this frame has a console (it appears a moment after loading). */
+  const watch = async (): Promise<void> => {
+    for (let i = 0; i < 40 && enabled && !float; i++) {
+      try {
+        if (await chrome.runtime.sendMessage({ to: 'background', type: 'hasConsole' }) === true && enabled) createFloat();
+      } catch { return; }
+      if (!float) await new Promise(r => setTimeout(r, 1500));
+    }
+  };
+  const apply = (on: boolean): void => {
+    if (on === enabled) return;
+    enabled = on;
+    if (on) void watch();
+    else { float?.host.remove(); float = null; }
+  };
+
+  void chrome.storage.local.get(['floating', 'floatPos']).then(s => {
+    const p = s.floatPos as { x?: unknown; y?: unknown } | undefined;
+    if (typeof p?.x === 'number' && typeof p.y === 'number') pos = { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) };
+    apply(s.floating !== false);
+  });
+  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.floating) apply(c.floating.newValue !== false); });
+
+  chrome.runtime.onMessage.addListener((m: PanelMessage) => {
+    if (m?.to !== 'content') return;
+    if (m.type === 'typing') { setOpen(false); typing(); }
+    if (m.type === 'collapse') setOpen(false);
+    if (m.type === 'done' || m.type === 'error') { clearTimeout(slow); toast(m.msg, m.type === 'done' ? 'ok' : 'err'); }
+  });
 }
