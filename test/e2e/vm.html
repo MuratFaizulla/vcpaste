@@ -20,6 +20,8 @@ const q = new URLSearchParams(location.search);
 const widget = { sendInputString(t) { vm.out += t; } };
 if (!q.has('noscan')) widget._vncDecoder = { onKeyVScan: key };
 const start = () => {
+  // A page that bundles jQuery: no global, the data sits on the element
+  if (q.has('bundled')) { document.getElementById('container').jQuery371012345678901234562 = { wmksNwmks: widget }; return; }
   window.jQuery = () => {};
   jQuery.hasData = e => e.id === 'container';
   jQuery.data = e => (e.id === 'container' ? { wmksNwmks: widget } : {});

@@ -100,6 +100,15 @@ vmTest('works without scan codes too', async p => {
   await until('typed', async () => (await out(p)) === 'ip a | grep "x"');
 }, `${VM}?noscan`);
 
+vmTest('finds a console whose page hides jQuery', async p => {
+  await copy(p, 'whoami');
+  await paste(p);
+  await until('typed', async () => (await out(p)) === 'whoami');
+  const f = await openPanel(p);
+  await f.locator('#list .item').first().click();
+  await until('command typed', async () => (await out(p)) === 'whoamiip -br a');
+}, `${VM}?bundled`);
+
 // ---------- Confirmation ----------
 
 vmTest('risky text is shown first, look-alike letters are fixed', async p => {

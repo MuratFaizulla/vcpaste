@@ -8,12 +8,16 @@ import type { DetectResult, JobStatus, PageResult, WmksWidget } from './wmks';
 
 /** Finds the console. Never receives the text. Runs in the page, so its result is not trusted. */
 export function detectConsole(): DetectResult {
-  const $ = window.jQuery;
-  if (!$) return { found: false };
+  // Same search in startJob and startKeyJob (injected functions cannot share code).
+  // vCenter has a global jQuery. A page that bundles jQuery hides it, but jQuery 3 keeps
+  // its data on the element itself, in properties named "jQuery<digits>".
   const widgetOf = (el: Element): WmksWidget | undefined => {
+    const $ = window.jQuery;
+    const own = Object.keys(el).filter(k => /^jQuery\d+$/.test(k)).map(k => (el as unknown as Record<string, unknown>)[k]);
     // jQuery.data() creates an entry for every element it is asked about
-    if ($.hasData && !$.hasData(el)) return undefined;
-    return Object.values($.data(el) ?? {}).find(v => !!v && typeof (v as WmksWidget).sendInputString === 'function') as WmksWidget | undefined;
+    const stores = $ && (!$.hasData || $.hasData(el)) ? [$.data(el), ...own] : own;
+    return stores.flatMap(d => (d && typeof d === 'object' ? Object.values(d) : []))
+      .find(v => !!v && typeof (v as WmksWidget).sendInputString === 'function') as WmksWidget | undefined;
   };
   // The widget normally sits on an element around the console's canvas
   const likely: Element[] = [];
@@ -36,15 +40,15 @@ export function startJob(chunks: string[], delayMs: number): JobStatus | PageRes
   const w = window as unknown as { __vcPasteJob?: Job };
   if (w.__vcPasteJob?.running) return { ok: false, msg: 'Текст уже печатается.' };
 
-  const $ = window.jQuery;
-  let widget: WmksWidget | null = null;
-  if ($) {
-    outer: for (const el of document.querySelectorAll('*')) {
-      for (const v of Object.values($.data(el) ?? {})) {
-        if (v && typeof (v as WmksWidget).sendInputString === 'function') { widget = v as WmksWidget; break outer; }
-      }
-    }
-  }
+  const widgetOf = (el: Element): WmksWidget | undefined => {
+    const $ = window.jQuery;
+    const own = Object.keys(el).filter(k => /^jQuery\d+$/.test(k)).map(k => (el as unknown as Record<string, unknown>)[k]);
+    const stores = $ && (!$.hasData || $.hasData(el)) ? [$.data(el), ...own] : own;
+    return stores.flatMap(d => (d && typeof d === 'object' ? Object.values(d) : []))
+      .find(v => !!v && typeof (v as WmksWidget).sendInputString === 'function') as WmksWidget | undefined;
+  };
+  let widget: WmksWidget | undefined;
+  for (const el of document.querySelectorAll('*')) if ((widget = widgetOf(el))) break;
   if (!widget) return { ok: false, msg: 'Консоль не найдена.' };
   const target = widget;
 
@@ -104,15 +108,15 @@ export function startKeyJob(strokes: number[][], delayMs: number): JobStatus | P
   const w = window as unknown as { __vcPasteJob?: Job };
   if (w.__vcPasteJob?.running) return { ok: false, msg: 'Текст уже печатается.' };
 
-  const $ = window.jQuery;
-  let widget: WmksWidget | null = null;
-  if ($) {
-    outer: for (const el of document.querySelectorAll('*')) {
-      for (const v of Object.values($.data(el) ?? {})) {
-        if (v && typeof (v as WmksWidget).sendInputString === 'function') { widget = v as WmksWidget; break outer; }
-      }
-    }
-  }
+  const widgetOf = (el: Element): WmksWidget | undefined => {
+    const $ = window.jQuery;
+    const own = Object.keys(el).filter(k => /^jQuery\d+$/.test(k)).map(k => (el as unknown as Record<string, unknown>)[k]);
+    const stores = $ && (!$.hasData || $.hasData(el)) ? [$.data(el), ...own] : own;
+    return stores.flatMap(d => (d && typeof d === 'object' ? Object.values(d) : []))
+      .find(v => !!v && typeof (v as WmksWidget).sendInputString === 'function') as WmksWidget | undefined;
+  };
+  let widget: WmksWidget | undefined;
+  for (const el of document.querySelectorAll('*')) if ((widget = widgetOf(el))) break;
   const decoder = widget?._vncDecoder;
   if (!decoder || typeof decoder.onKeyVScan !== 'function') return { ok: false, msg: 'Консоль не принимает коды клавиш.' };
   const vscan = decoder.onKeyVScan.bind(decoder);
