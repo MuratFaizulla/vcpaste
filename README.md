@@ -167,7 +167,3 @@ ping -c 4 {Адрес:ip=8.8.8.8}
 | `npm run test:e2e` | расширение в настоящем Chrome на имитации консоли |
 
 Перед первым запуском `test:e2e` выполните `npx playwright install chromium`. GitHub запускает все проверки при каждом изменении, готовая сборка лежит в **Actions → запуск → Artifacts**.
-
-## Лицензия
-
-[MIT](LICENSE). Основано на [TypeThru](https://github.com/jonasesser/typethru) (Jonas Esser). Проект не связан с VMware и Broadcom.
