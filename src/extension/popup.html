@@ -2,12 +2,16 @@
 <html lang="ru"><head><meta charset="utf-8"><title>vCPaste</title><link rel="stylesheet" href="styles.css"></head>
 <body class="popup">
 <header class="bar">
-  <img src="icons/icon-32.png" width="24" height="24" alt="">
+  <img src="icons/logo.svg" width="26" height="26" alt="">
   <h1>vCPaste</h1>
-  <button id="options" class="barbtn">Настройки</button>
-  <button id="collapse" class="barbtn" hidden>Свернуть</button>
+  <button id="options" class="barbtn" title="Настройки" aria-label="Настройки"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.86 3.44L6.97 1.48L9.03 1.48L9.14 3.44L10.42 3.97L11.88 2.66L13.34 4.12L12.03 5.58L12.56 6.86L14.52 6.97L14.52 9.03L12.56 9.14L12.03 10.42L13.34 11.88L11.88 13.34L10.42 12.03L9.14 12.56L9.03 14.52L6.97 14.52L6.86 12.56L5.58 12.03L4.12 13.34L2.66 11.88L3.97 10.42L3.44 9.14L1.48 9.03L1.48 6.97L3.44 6.86L3.97 5.58L2.66 4.12L4.12 2.66L5.58 3.97z"/></svg></button>
+  <button id="collapse" class="barbtn" title="Свернуть" aria-label="Свернуть" hidden><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg></button>
 </header>
-<div id="target" class="target" data-kind="load" aria-live="polite"><span class="dot"></span><div><b id="tTitle">Ищу консоль…</b><span id="tDetail"></span></div></div>
+<div id="target" class="vm" data-kind="load" aria-live="polite">
+  <svg class="vmicon" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="24" height="17" rx="2"/><path d="M10 26h10M15 21v5"/><circle cx="25" cy="22" r="6.5"/><path class="play" d="M23.4 19.3v5.4l4.2-2.7z"/></svg>
+  <div class="vmname"><b id="tTitle">Ищу консоль…</b><span id="tDetail"></span></div>
+  <span id="tState"></span>
+</div>
 <div id="hotkey" class="alert info" hidden><span id="hotkeyText"></span><button id="hotkeyOn" class="link">Включить</button></div>
 
 <main id="home">
@@ -16,22 +20,22 @@
     <button role="tab" id="tabCmds" aria-controls="cmds" aria-selected="false">Команды</button>
   </div>
   <section id="paste" role="tabpanel" aria-labelledby="tabPaste">
-    <div class="row between"><label for="text">Текст для консоли</label><button id="fromClip" class="link">Взять из буфера</button></div>
+    <div class="row between"><label for="text">Текст для консоли</label><button id="fromClip" class="link act"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="11.5" rx="1"/><path d="M6 3V1.5h4V3M6 8h4M6 11h4"/></svg>Взять из буфера</button></div>
     <textarea id="text" rows="5" spellcheck="false" autocomplete="off"></textarea>
     <div class="row"><label class="check"><input type="checkbox" id="hide"> Скрыть текст</label><label class="check"><input type="checkbox" id="enter"> Нажать Enter в конце</label></div>
     <div id="checks" aria-live="polite"></div>
     <div class="actions"><button id="send" class="primary">Напечатать</button></div>
   </section>
   <section id="cmds" role="tabpanel" aria-labelledby="tabCmds" hidden>
-    <div class="row between"><input id="search" type="search" placeholder="Найти команду" aria-label="Найти команду"><button id="add" class="outline">Добавить</button></div>
+    <div class="row between"><div class="search"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/></svg><input id="search" type="search" placeholder="Найти команду" aria-label="Найти команду"></div><button id="add" class="link act"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Добавить</button></div>
     <div id="groups" class="groups" role="group" aria-label="Группы команд"></div>
-    <div id="list" class="list"></div>
+    <div class="grid"><div id="list" class="list"></div><div id="count" class="count" aria-live="polite"></div></div>
   </section>
 </main>
 
 <main id="detail" hidden>
   <button class="link back" id="dBack">Все команды</button>
-  <div class="row between"><h2 id="dName"></h2><button id="dEdit" class="link">Изменить</button></div>
+  <div class="row between"><h2 id="dName"></h2><button id="dEdit" class="link act"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.6-2.8L10.8 3 13 5.2 5.8 12.4z"/></svg>Изменить</button></div>
   <form id="dForm" novalidate>
     <div id="dFields"></div>
     <div class="label">Готовая команда</div>
@@ -45,13 +49,13 @@
   <button class="link back" id="eBack">Отмена</button>
   <h2 id="eTitle">Новая команда</h2>
   <form id="eForm" novalidate>
-    <label for="eName">Название</label><input id="eName" maxlength="100" autocomplete="off">
-    <label for="eGroup">Группа</label><input id="eGroup" maxlength="40" list="eGroups" autocomplete="off"><datalist id="eGroups"></datalist>
+    <div class="field"><label for="eName">Название</label><input id="eName" maxlength="100" autocomplete="off"></div>
+    <div class="field"><label for="eGroup">Группа</label><input id="eGroup" maxlength="40" list="eGroups" autocomplete="off"><datalist id="eGroups"></datalist></div>
     <label for="eTpl">Команда</label><textarea id="eTpl" rows="3" spellcheck="false" maxlength="4000"></textarea>
     <p class="hint">Поле пишется в скобках: <code>ping {Адрес}</code>. С проверкой: <code>{Адрес:ip}</code>, <code>{Порт:port=22}</code>, <code>{Служба:name}</code>. Пароли сюда не записывайте.</p>
     <div id="eFields" class="hint"></div>
     <div id="eError" class="error" aria-live="polite"></div>
-    <div class="actions"><button type="button" id="eDelete" class="link red" hidden>Удалить</button><button type="submit" class="primary">Сохранить</button></div>
+    <div class="actions"><button type="button" id="eDelete" class="link act red" hidden>Удалить</button><button type="submit" class="primary">Сохранить</button></div>
   </form>
 </main>
 
