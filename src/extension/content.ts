@@ -181,8 +181,8 @@ if (!w.__vcPasteLoaded) {
     const css = document.createElement('style');
     css.textContent = `:host{all:initial}[hidden]{display:none!important}
       button,iframe{position:fixed;z-index:2147483646;box-sizing:border-box}
-      button{width:${SIZE}px;height:${SIZE}px;padding:6px;border:1px solid #4a5c67;border-radius:4px;background:#1b2a32;cursor:grab;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.6)}
-      button:hover{border-color:#49afd9}
+      button{width:${SIZE}px;height:${SIZE}px;padding:0;border:0;border-radius:8px;background:none;cursor:grab;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+      button:hover{box-shadow:0 0 0 2px #fff,0 1px 6px 2px rgba(0,0,0,.6)}
       button:active{cursor:grabbing}button svg{display:block;width:100%;height:100%;pointer-events:none}
       button:focus-visible{outline:2px solid #fff;outline-offset:1px}
       iframe{border:1px solid #4a5c67;border-radius:4px;background:#1b2a32;box-shadow:0 4px 18px rgba(0,0,0,.5);color-scheme:light dark}
@@ -192,20 +192,12 @@ if (!w.__vcPasteLoaded) {
     button.setAttribute('aria-label', 'Открыть или свернуть vCPaste');
     button.setAttribute('aria-expanded', 'false');
     // Same picture as icons/logo.svg: a page may forbid images from other addresses
-    const svg = svgNode('svg', { viewBox: '192 124 960 960', 'aria-hidden': 'true' });
+    const svg = svgNode('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' });
     const LOGO: [string, Record<string, string>][] = [
-      ['rect', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', x: '262', y: '301', width: '730', height: '741', rx: '90' }],
-      ['rect', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', x: '408', y: '262', width: '438', height: '139', rx: '38' }],
-      ['path', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', d: 'M487 270V262A143 143 0 0 1 767 262V270Z' }],
-      ['rect', { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': '60', 'stroke-linejoin': 'round', x: '372', y: '540', width: '690', height: '530', rx: '80' }],
-      ['rect', { fill: '#1b2a32', x: '262', y: '301', width: '730', height: '741', rx: '90' }],
-      ['rect', { x: '340', y: '380', width: '574', height: '580', rx: '24', fill: '#ffffff' }],
-      ['rect', { fill: '#1b2a32', x: '408', y: '262', width: '438', height: '160', rx: '38' }],
-      ['path', { fill: '#1b2a32', d: 'M487 270V262A143 143 0 0 1 767 262V270Z' }],
-      ['rect', { x: '330', y: '498', width: '774', height: '614', rx: '110', fill: '#ffffff' }],
-      ['rect', { x: '382', y: '550', width: '670', height: '510', rx: '70', fill: '#1b2a32' }],
-      ['path', { d: 'M490 684L632 800L490 916', fill: 'none', stroke: '#ffffff', 'stroke-width': '84', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
-      ['rect', { x: '690', y: '874', width: '230', height: '84', rx: '20', fill: '#49b8ea' }],
+      ['rect', { width: '16', height: '16', rx: '3', fill: '#0079b8' }],
+      ['rect', { x: '3', y: '3.2', width: '10', height: '10.8', rx: '1', fill: '#fff' }],
+      ['rect', { x: '5.2', y: '1.6', width: '5.6', height: '3.2', rx: '.8', fill: '#a6e05a', stroke: '#0079b8', 'stroke-width': '.9' }],
+      ['path', { d: 'M5.6 7.2 8 9.3 5.6 11.4', fill: 'none', stroke: '#0079b8', 'stroke-width': '1.7' }],
     ];
     svg.append(...LOGO.map(([tag, attrs]) => svgNode(tag, attrs)));
     button.append(svg);
