@@ -3,7 +3,7 @@ import type { PanelNews } from './content';
 import { filterCommands, type Command } from './library';
 import { cancelTyping, errorMessage, findConsole, getStatus, startTyping, waitForJob, type Target } from './sender';
 import { loadSettings, updateCommands, type Settings } from './settings';
-import { TYPES, fieldError, parseFields, render, renderParts } from './template';
+import { TYPES, fieldError, networkErrors, normalize, parseFields, render, renderParts } from './template';
 import { $, PENCIL, h, icon, showChecks } from './ui';
 
 /** True inside the floating panel of the console page, false in the toolbar popup. */
@@ -182,7 +182,10 @@ $('search').addEventListener('keydown', e => {
 // ---------- One command ----------
 
 const fieldInputs = (): HTMLInputElement[] => [...document.querySelectorAll<HTMLInputElement>('#dFields input')];
-const values = (): Record<string, string> => Object.fromEntries(fieldInputs().map(i => [i.name, i.value.trim()]));
+const values = (): Record<string, string> => {
+  const fields = parseFields(current?.template ?? '');
+  return Object.fromEntries(fieldInputs().map((input, i) => [input.name, normalize(fields[i]?.type ?? 'text', input.value)]));
+};
 
 function drawPreview(): void {
   if (!current) return;
@@ -197,7 +200,8 @@ function drawPreview(): void {
 /** Simple commands are typed at once, the rest are shown first. Enter is never pressed. */
 function choose(cmd: Command): void {
   const text = render(cmd.template, {});
-  if (parseFields(cmd.template).length || needsConfirm(checkText(text, settings.layout))) openCommand(cmd);
+  // The list cuts long commands: show those in full first
+  if (cmd.template.length > 50 || parseFields(cmd.template).length || needsConfirm(checkText(text, settings.layout))) openCommand(cmd);
   else void type(text);
 }
 
@@ -232,10 +236,12 @@ $('dForm').addEventListener('submit', e => {
   if (!current) return;
   let first: HTMLInputElement | null = null;
   const fields = parseFields(current.template);
+  const all = values();
+  const network = networkErrors(fields, all);
   fieldInputs().forEach((input, i) => {
-    const value = input.value.trim();
+    const value = all[input.name];
     const bad = checkText(value, settings.layout).bad;
-    const err = fieldError(fields[i], value) ?? (bad.length ? `Нет в раскладке ВМ: ${bad.join(' ')}` : null);
+    const err = fieldError(fields[i], value) ?? (bad.length ? `Нет в раскладке ВМ: ${bad.join(' ')}` : network[input.name] ?? null);
     $(`f${i}e`).textContent = err ?? '';
     if (err) { input.setAttribute('aria-invalid', 'true'); first ??= input; }
   });

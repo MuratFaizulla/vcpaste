@@ -99,3 +99,5 @@ footer[data-kind=err]{background:var(--red-bg)}footer .outline{min-height:32px}
 .embedded{width:auto!important;height:100vh;display:flex;flex-direction:column}.embedded main{flex:1;min-height:0;overflow:auto}
 .embedded #home{display:flex;flex-direction:column}.embedded #cmds:not([hidden]){flex:1 0 auto;display:flex;flex-direction:column}
 .embedded .grid{flex:1 0 130px;min-height:0}.embedded .list{flex:1 0 0;height:0}
+/* Long commands: the button is always in reach */
+#dForm .actions{position:sticky;bottom:-16px;margin:16px -16px -16px;padding:10px 16px 12px;background:var(--bg);border-top:1px solid var(--line)}

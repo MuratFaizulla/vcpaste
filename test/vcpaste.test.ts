@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_CHARS, checkText, fixLookalikes, needsConfirm, plural, trimEnd } from '../src/extension/checks';
-import { DEFAULT_COMMANDS, filterCommands, parseCommands } from '../src/extension/library';
-import { TYPES, fieldError, parseFields, render } from '../src/extension/template';
+import { DEFAULT_COMMANDS, filterCommands, parseCommands, upgradeCommands } from '../src/extension/library';
+import { TYPES, fieldError, networkErrors, normalize, parseFields, render } from '../src/extension/template';
 
 test('fields: names, types, defaults, repeats', () => {
   assert.deepEqual(parseFields('nc {Адрес:ip} {Порт:port=443} {Адрес:ip}'), [
@@ -54,7 +54,7 @@ test('import rejects junk', () => {
   assert.equal(parseCommands([null, { name: 'a' }, { name: 'a', group: 'b', template: 'c' }]).length, 1);
 });
 test('search and plural', () => {
-  assert.ok(filterCommands(DEFAULT_COMMANDS, 'статич ip', null).some(c => c.id === 'w-setip'));
+  assert.ok(filterCommands(DEFAULT_COMMANDS, 'статич ubuntu', null).some(c => c.id === 'l2-netplan'));
   assert.deepEqual([1, 2, 5, 11, 21].map(n => plural(n, 'строка', 'строки', 'строк')), ['1 строка', '2 строки', '5 строк', '11 строк', '21 строка']);
 });
 
@@ -81,4 +81,36 @@ test('checks stay fast on hostile text', () => {
     parseFields(part.repeat(1000));
     assert.ok(performance.now() - start < 500, `${part}: ${Math.round(performance.now() - start)} ms`);
   }
+});
+
+test('masks in either form', () => {
+  assert.equal(normalize('prefix', '255.255.252.0'), '22');
+  assert.equal(normalize('prefix', '/24'), '24');
+  assert.equal(normalize('mask', '26'), '255.255.255.192');
+  assert.deepEqual([1, 8, 17, 32].map(n => normalize('mask', String(n))), ['128.0.0.0', '255.0.0.0', '255.255.128.0', '255.255.255.255']);
+  assert.ok(!TYPES.mask.test('255.0.255.0') && !TYPES.mask.test('0.0.0.0'));
+});
+test('address, mask and gateway fit together', () => {
+  const fields = parseFields('{IP:ip} {М:prefix} {Ш:gw}');
+  const check = (IP: string, М: string, Ш: string) => networkErrors(fields, { IP, М, Ш });
+  assert.deepEqual(check('10.0.0.15', '24', '10.0.0.1'), {});
+  assert.deepEqual(check('10.0.1.15', '23', '10.0.0.1'), {});
+  assert.deepEqual(check('192.168.255.2', '31', '192.168.255.3'), {});
+  assert.match(check('10.0.0.15', '24', '10.0.1.1').Ш, /не из сети/);
+  assert.match(check('10.0.0.1', '24', '10.0.0.1').Ш, /Совпадает/);
+  assert.match(check('10.0.0.0', '24', '10.0.0.1').IP, /самой сети/);
+  assert.match(check('10.0.0.255', '24', '10.0.0.1').IP, /широковещ/);
+});
+test('upgrade replaces old built-in commands and keeps own and changed ones', () => {
+  const own = { id: 'my', name: 'Моя', group: 'Мои', template: 'date' };
+  const changed = { id: 'l-df', name: 'Диск', group: 'Linux', template: 'df -hT' };
+  const up = upgradeCommands([{ id: 'l-ip', name: 'Показать IP', group: 'Linux', template: 'ip -br a' }, changed, own]);
+  assert.ok(up.includes(own) && up.includes(changed) && up.some(c => c.id === 'l2-netplan') && !up.some(c => c.id === 'l-ip'));
+  assert.deepEqual(upgradeCommands([own]), [own]);
+  assert.deepEqual(upgradeCommands([...DEFAULT_COMMANDS]), [...DEFAULT_COMMANDS]);
+});
+test('built-in commands: three groups, one line each, unique ids', () => {
+  assert.deepEqual([...new Set(DEFAULT_COMMANDS.map(c => c.group))], ['Linux', 'Windows', 'Сеть']);
+  assert.equal(new Set(DEFAULT_COMMANDS.map(c => c.id)).size, DEFAULT_COMMANDS.length);
+  for (const c of DEFAULT_COMMANDS) assert.ok(!c.template.includes('\n'), c.id);
 });

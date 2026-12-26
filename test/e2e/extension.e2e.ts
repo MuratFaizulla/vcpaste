@@ -106,7 +106,7 @@ vmTest('finds a console whose page hides jQuery', async p => {
   await until('typed', async () => (await out(p)) === 'whoami');
   const f = await openPanel(p);
   await f.locator('#list .item').first().click();
-  await until('command typed', async () => (await out(p)) === 'whoamiip -br a');
+  await until('command typed', async () => (await out(p)) === 'whoamiip -br a; ip r');
 }, `${VM}?bundled`);
 
 // ---------- Confirmation ----------
@@ -179,9 +179,9 @@ vmTest('SECURITY: with five consoles, text goes only where the user acts', async
   const f = await openPanel(all[3]);
   await openPanel(all[1]); // another panel is open too
   await f.locator('#list .item').first().click();
-  await until('command', async () => (await out(all[3])) === 'ip -br a');
+  await until('command', async () => (await out(all[3])) === 'ip -br a; ip r');
   await pause(300);
-  assert.deepEqual(await Promise.all(all.map(out)), ['', '', 'only-here', 'ip -br a', '']);
+  assert.deepEqual(await Promise.all(all.map(out)), ['', '', 'only-here', 'ip -br a; ip r', '']);
 });
 
 vmTest('SECURITY: an open panel notices that the page switched to another VM', async p => {
@@ -285,28 +285,35 @@ vmTest('"press Enter" is switched off again after one use', async p => {
 vmTest('a simple command is typed with one click, the panel folds', async p => {
   const f = await openPanel(p);
   await f.locator('#list .item').first().click();
-  await until('typed', async () => (await out(p)) === 'ip -br a');
+  await until('typed', async () => (await out(p)) === 'ip -br a; ip r');
   assert.equal(await frame(p).isVisible(), false);
   assert.equal(await p.evaluate(() => document.activeElement?.id), 'mainCanvas');
   await until('done', async () => (await toast(p)) === 'Напечатано.');
   await p.keyboard.press('Enter');
-  assert.equal(await out(p), 'ip -br a\n');
+  assert.equal(await out(p), 'ip -br a; ip r\n');
   assert.equal(await p.evaluate('vm.leaks'), 0);
 });
 
 vmTest('a command with fields checks the values', async p => {
   const f = await openPanel(p);
-  await f.locator('#search').fill('временный ip');
+  await f.locator('#search').fill('nmcli');
   await f.locator('#list .item').first().click();
-  for (const bad of ['', '10.0.0.256', '1.1.1.1;reboot']) {
-    await f.locator('#f0').fill(bad);
+  const [iface, ip, mask, gw] = ['#f0', '#f1', '#f2', '#f3'].map(id => f.locator(id));
+  assert.equal(await iface.inputValue(), 'ens192');
+  for (const [address, m, gateway, message] of [
+    ['10.0.0.256', '24', '10.0.0.1', 'Нужен IP'], ['1.1.1.1;reboot', '24', '10.0.0.1', 'Нужен IP'],
+    ['10.0.0.15', '33', '10.0.0.1', '24 или 255'], ['10.0.0.15', '24', '10.0.1.1', 'Шлюз не из сети'],
+  ]) {
+    await ip.fill(address); await mask.fill(m); await gw.fill(gateway);
     await f.locator('#dSend').click();
-    await f.getByText('Нужен IP').waitFor();
+    await f.getByText(message).first().waitFor();
   }
   assert.equal(await out(p), '');
-  await f.locator('#f0').fill('10.0.0.15');
+  await mask.fill('255.255.255.0');
+  await gw.fill('10.0.0.1');
   await f.locator('#dSend').click();
-  await until('typed', async () => (await out(p)) === 'sudo ip addr add 10.0.0.15/24 dev ens192');
+  await until('typed', async () => (await out(p)).endsWith('ip r'), 20_000);
+  assert.ok((await out(p)).includes('ipv4.addresses 10.0.0.15/24 ipv4.gateway 10.0.0.1 ipv4.dns "8.8.8.8 1.1.1.1"'));
 });
 
 vmTest('a dangerous command is never typed with one click', async p => {

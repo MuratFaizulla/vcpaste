@@ -19,7 +19,7 @@ const DANGER: readonly [RegExp, string][] = [
   [/\bmkfs(\.\w+)?\b|\bwipefs\b|\bshred\b/, 'форматирует диск'],
   [/\bdd\s[^\n]{0,300}?\bof=\/dev\//, 'пишет прямо на диск'],
   [/>\s*\/dev\/(sd|nvme|vd|xvd)/, 'пишет прямо на диск'],
-  [/\b(shutdown|reboot|poweroff|halt)\b|\binit\s+[06]\b|\b(Restart|Stop)-Computer\b/i, 'выключает или перезагружает ВМ'],
+  [/\b(shutdown|reboot(?!=R\b)|poweroff|halt)\b|\binit\s+[06]\b|\b(Restart|Stop)-Computer\b/i, 'выключает или перезагружает ВМ'],
   [/\bRemove-Item\b[^\n]{0,300}?-Recurse|\b(del|erase|rd|rmdir)\s[^\n]{0,300}?\/s\b/i, 'удаляет файлы вместе с папками'],
   [/\bdiskpart\b|\bFormat-Volume\b|\bClear-Disk\b|\bformat\s+[a-z]:/i, 'меняет разделы диска'],
   [/\b(drop\s+(table|database)|truncate\s+table)\b/i, 'удаляет данные из базы'],
