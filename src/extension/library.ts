@@ -31,6 +31,9 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.length <= max ? v : null);
 
+/** Import files larger than this are refused. */
+export const MAX_IMPORT_BYTES = 1_000_000;
+
 /** Validates stored or imported data. Entries that do not fit are left out. */
 export function parseCommands(data: unknown): Command[] {
   if (!Array.isArray(data)) return [];

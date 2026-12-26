@@ -1,6 +1,6 @@
 // Small helpers shared by popup, confirm window and options page.
 
-import { charName, fixLookalikes, plural, type CheckResult } from './checks';
+import { MAX_CHARS, charName, fixLookalikes, plural, type CheckResult } from './checks';
 import { LAYOUT_CHOICES } from './layout';
 import type { Speed } from './script';
 
@@ -29,6 +29,8 @@ export const speedItems = Object.entries(SPEED_NAMES).map(([id, name]) => ({ id,
 /** Shows what may go wrong with the text. onFix gets the corrected text. */
 export function showChecks(box: HTMLElement, c: CheckResult, text: string, onFix: (t: string) => void, enter = false): void {
   box.replaceChildren();
+  if (c.tooLong) box.append(h('div', 'alert danger', `Слишком длинный текст: ${c.chars.toLocaleString('ru')} символов, а можно до ${MAX_CHARS.toLocaleString('ru')}.`));
+  if (c.tab) box.append(h('div', 'alert warn', 'В тексте есть Tab. Он перейдёт в следующее поле или дополнит имя в терминале.'));
   if (c.bad.length) {
     const a = h('div', 'alert danger');
     const shown = c.bad.slice(0, 6).map(charName).join(', ') + (c.bad.length > 6 ? ' и другие' : '');

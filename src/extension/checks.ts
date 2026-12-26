@@ -15,20 +15,29 @@ delete (LOOKALIKE as Record<string, string>)['в']; // "в" does not look like "
 export const fixLookalikes = (text: string): string => [...text].map(c => LOOKALIKE[c] ?? c).join('');
 
 const DANGER: readonly [RegExp, string][] = [
-  [/\brm\s+(-\S+\s+)*-(?=\S*[rR])\S+/, 'удаляет файлы вместе с папками'],
-  [/\bmkfs(\.\w+)?\b|\bwipefs\b/, 'форматирует диск'],
-  [/\bdd\b.*\bof=\/dev\//, 'пишет прямо на диск'],
+  [/\brm\s[^\n;|&]{0,300}?(?:(?<=\s)-[a-zA-Z]*[rR]|--recursive)/, 'удаляет файлы вместе с папками'],
+  [/\bmkfs(\.\w+)?\b|\bwipefs\b|\bshred\b/, 'форматирует диск'],
+  [/\bdd\s[^\n]{0,300}?\bof=\/dev\//, 'пишет прямо на диск'],
   [/>\s*\/dev\/(sd|nvme|vd|xvd)/, 'пишет прямо на диск'],
   [/\b(shutdown|reboot|poweroff|halt)\b|\binit\s+[06]\b|\b(Restart|Stop)-Computer\b/i, 'выключает или перезагружает ВМ'],
-  [/\bRemove-Item\b.*-Recurse|\b(del|erase)\s+.*\/s\b|\b(rd|rmdir)\s+.*\/s\b/i, 'удаляет файлы вместе с папками'],
+  [/\bRemove-Item\b[^\n]{0,300}?-Recurse|\b(del|erase|rd|rmdir)\s[^\n]{0,300}?\/s\b/i, 'удаляет файлы вместе с папками'],
   [/\bdiskpart\b|\bFormat-Volume\b|\bClear-Disk\b|\bformat\s+[a-z]:/i, 'меняет разделы диска'],
   [/\b(drop\s+(table|database)|truncate\s+table)\b/i, 'удаляет данные из базы'],
-  [/:\(\)\s*\{.*\};\s*:/, 'перегружает систему'],
+  [/:\(\)\s*\{[^\n]{0,100}?\};\s*:/, 'перегружает систему'],
+  [/\b(curl|wget|iwr|Invoke-WebRequest)\s[^\n]{0,500}?\|\s*(sudo\s+)?(ba|z|da)?sh\b|\b(iex|Invoke-Expression)\b/i, 'скачивает и сразу запускает чужой код'],
+  [/\biptables\s+(-F|--flush)|\bnft\s+flush\b|\bcrontab\s+-r\b/, 'сбрасывает настройки'],
 ];
+
+/** Longer text is most likely in the clipboard by mistake, and would take minutes to type. */
+export const MAX_CHARS = 20_000;
 
 export interface CheckResult {
   lines: number;
   chars: number;
+  /** Longer than MAX_CHARS. Typing is blocked. */
+  tooLong: boolean;
+  /** Has a Tab: jumps to the next field in a form, completes a name in a shell. */
+  tab: boolean;
   /** Characters that are not on the VM keyboard layout. Typing is blocked. */
   bad: string[];
   /** True if fixLookalikes removes all or some of the bad characters. */
@@ -41,17 +50,21 @@ export const trimEnd = (text: string): string => text.replace(/\r\n?/g, '\n').re
 
 export function checkText(raw: string, layout: string): CheckResult {
   const text = trimEnd(raw);
+  const tooLong = text.length > MAX_CHARS;
+  if (tooLong) return { lines: 0, chars: text.length, tooLong, tab: false, bad: [], fixable: false, danger: [] };
   const bad = untypeableChars(text, layout);
   return {
     lines: text ? text.split('\n').length : 0,
     chars: [...text].length,
+    tooLong,
+    tab: text.includes('\t'),
     bad,
     fixable: bad.some(c => c in LOOKALIKE),
     danger: [...new Set(DANGER.filter(([re]) => re.test(text)).map(([, why]) => why))],
   };
 }
 
-export const needsConfirm = (c: CheckResult): boolean => c.lines > 1 || c.bad.length > 0 || c.danger.length > 0;
+export const needsConfirm = (c: CheckResult): boolean => c.tooLong || c.tab || c.lines > 1 || c.bad.length > 0 || c.danger.length > 0;
 
 /** Readable names for characters that are hard to see. */
 export function charName(c: string): string {

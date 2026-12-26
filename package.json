@@ -1,6 +1,6 @@
 {
   "name": "vcpaste",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Вставка текста и команд в веб-консоль ВМ",
   "license": "MIT",
@@ -8,12 +8,14 @@
   "scripts": {
     "build": "tsx scripts/build.ts",
     "check": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:e2e": "npm run build && node --import tsx --test test/e2e/*.e2e.ts"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.6",
     "@types/node": "^26.6.5",
     "esbuild": "^0.28.2",
+    "playwright": "^1.63.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

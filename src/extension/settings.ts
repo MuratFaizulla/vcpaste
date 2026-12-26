@@ -18,3 +18,12 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 export const saveSettings = (patch: Partial<Settings>): Promise<void> => chrome.storage.local.set(patch);
+
+/** Changes the saved commands. Reads them again first: another console tab may have changed them. */
+export async function updateCommands(change: (now: Command[]) => Command[]): Promise<Command[]> {
+  return navigator.locks.request('commands', async () => {
+    const commands = change((await loadSettings()).commands);
+    await saveSettings({ commands });
+    return commands;
+  });
+}

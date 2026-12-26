@@ -1,6 +1,6 @@
 import { plural } from './checks';
-import { DEFAULT_COMMANDS, parseCommands } from './library';
-import { loadSettings, saveSettings } from './settings';
+import { DEFAULT_COMMANDS, MAX_IMPORT_BYTES, parseCommands } from './library';
+import { loadSettings, saveSettings, updateCommands } from './settings';
 import type { Speed } from './script';
 import { $, fillSelect, h, layoutItems, speedItems } from './ui';
 
@@ -56,19 +56,22 @@ file.addEventListener('change', async () => {
   file.value = '';
   if (!f) return;
   try {
+    if (f.size > MAX_IMPORT_BYTES) throw new Error('too big');
     const added = parseCommands(JSON.parse(await f.text()));
     if (!added.length) throw new Error('empty');
-    const { commands } = await loadSettings();
-    const isNew = added.filter(a => !commands.some(c => c.name === a.name && c.template === a.template))
-      .map(a => (commands.some(c => c.id === a.id) ? { ...a, id: crypto.randomUUID() } : a));
-    await saveSettings({ commands: [...commands, ...isNew] });
-    $('cmdMsg').textContent = `Добавлено: ${plural(isNew.length, 'команда', 'команды', 'команд')}. Проверьте их перед использованием.`;
+    let count = 0;
+    await updateCommands(commands => {
+      const isNew = added.filter(a => !commands.some(c => c.name === a.name && c.template === a.template))
+        .map(a => (commands.some(c => c.id === a.id) ? { ...a, id: crypto.randomUUID() } : a));
+      count = isNew.length;
+      return [...commands, ...isNew];
+    });
+    $('cmdMsg').textContent = `Добавлено: ${plural(count, 'команда', 'команды', 'команд')}. Проверьте их перед использованием.`;
   } catch { $('cmdMsg').textContent = 'В этом файле нет команд vCPaste.'; }
 });
 $('reset').addEventListener('click', async () => {
-  const { commands } = await loadSettings();
   const ids = new Set(DEFAULT_COMMANDS.map(c => c.id));
-  await saveSettings({ commands: [...DEFAULT_COMMANDS, ...commands.filter(c => !ids.has(c.id))] });
+  await updateCommands(commands => [...DEFAULT_COMMANDS, ...commands.filter(c => !ids.has(c.id))]);
   $('cmdMsg').textContent = 'Стандартные команды восстановлены, ваши остались.';
 });
 void init();

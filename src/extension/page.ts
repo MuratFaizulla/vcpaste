@@ -4,77 +4,26 @@
 // self-contained: no imports, no references to anything outside the function.
 // Only type imports are allowed (they disappear at build time).
 
-import type { DetectResult, DiagnosticsReport, JobStatus, PageResult, WmksWidget } from './wmks';
+import type { DetectResult, JobStatus, PageResult, WmksWidget } from './wmks';
 
-/** Finds the console and reads the layout button. Never receives the text. */
+/** Finds the console. Never receives the text. Runs in the page, so its result is not trusted. */
 export function detectConsole(): DetectResult {
   const $ = window.jQuery;
-  if (!$) return { found: false, origin: location.origin };
-
-  const isWidget = (v: unknown): boolean =>
-    !!v && typeof (v as WmksWidget).sendInputString === 'function';
-
-  const container = document.getElementById('container');
-  let found = !!container && isWidget($.data(container, 'wmksNwmks'));
-  if (!found) {
-    outer: for (const el of document.querySelectorAll('*')) {
-      for (const v of Object.values($.data(el) ?? {})) {
-        if (isWidget(v)) { found = true; break outer; }
-      }
-    }
-  }
-
-  let scanCodes = false;
-  if (found) {
-    outer2: for (const el of document.querySelectorAll('*')) {
-      for (const v of Object.values($.data(el) ?? {})) {
-        const w = v as WmksWidget;
-        if (isWidget(w)) { scanCodes = typeof w._vncDecoder?.onKeyVScan === 'function'; break outer2; }
-      }
-    }
-  }
-
-  const kb = document.getElementById('keyboard');
-  const enforced = kb ? /^\s*stop/i.test(kb.textContent ?? '') : null;
-  return { found, origin: location.origin, host: location.hostname, enforced, scanCodes };
-}
-
-/** Read-only report for troubleshooting. Never receives the text. */
-export function diagnoseConsole(): DiagnosticsReport {
-  const $ = window.jQuery;
-  const report: DiagnosticsReport = {
-    url: location.origin + location.pathname,
-    jquery: $?.fn?.jquery ?? null,
-    wmksGlobal: typeof (window as unknown as Record<string, unknown>).WMKS,
-    iframes: document.querySelectorAll('iframe').length,
-    instance: null,
-    methods: [],
-    layoutButton: null,
-    keyboardLayoutId: null,
+  if (!$) return { found: false };
+  const widgetOf = (el: Element): WmksWidget | undefined => {
+    // jQuery.data() creates an entry for every element it is asked about
+    if ($.hasData && !$.hasData(el)) return undefined;
+    return Object.values($.data(el) ?? {}).find(v => !!v && typeof (v as WmksWidget).sendInputString === 'function') as WmksWidget | undefined;
   };
-
-  if ($) {
-    outer: for (const el of document.querySelectorAll('*')) {
-      for (const [key, value] of Object.entries($.data(el) ?? {})) {
-        const widget = value as WmksWidget | undefined;
-        if (!widget || typeof widget.sendInputString !== 'function') continue;
-        report.instance = `${el.tagName}#${el.id} key=${key}`;
-        for (const m in widget) {
-          if (typeof (widget as unknown as Record<string, unknown>)[m] === 'function' &&
-              /send|input|key|text|paste|layout/i.test(m)) report.methods.push(m);
-        }
-        try { report.keyboardLayoutId = widget.option?.('keyboardLayoutId') ?? null; } catch { /* ignore */ }
-        break outer;
-      }
-    }
+  // The widget normally sits on an element around the console's canvas
+  const likely: Element[] = [];
+  for (const canvas of document.querySelectorAll('canvas')) {
+    for (let el: Element | null = canvas; el; el = el.parentElement) likely.push(el);
   }
-
-  const kb = document.getElementById('keyboard');
-  if (kb) {
-    const label = (kb.textContent ?? '').trim();
-    report.layoutButton = { label, enforced: /^\s*stop/i.test(label) };
-  }
-  return report;
+  let widget: WmksWidget | undefined;
+  for (const el of [...likely, ...document.querySelectorAll('*')]) if ((widget = widgetOf(el))) break;
+  if (!widget) return { found: false };
+  return { found: true, scanCodes: typeof widget._vncDecoder?.onKeyVScan === 'function', title: document.title };
 }
 
 /**

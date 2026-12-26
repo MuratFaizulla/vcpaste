@@ -40,21 +40,25 @@ chrome.runtime.onStartup.addListener(() => { void syncHotkey(); });
 chrome.permissions.onAdded.addListener(p => { void syncHotkey().then(() => injectOpenTabs(p.origins ?? [])); });
 chrome.permissions.onRemoved.addListener(() => { void syncHotkey(); });
 
-let offscreen: Promise<void> | null = null;
-async function readClipboard(): Promise<string> {
-  if (!(await chrome.offscreen.hasDocument())) {
-    offscreen ??= chrome.offscreen.createDocument({
-      url: 'offscreen.html',
-      reasons: ['CLIPBOARD' as chrome.offscreen.Reason],
-      justification: 'Прочитать буфер обмена после нажатия Ctrl+Shift+V',
-    }).finally(() => { offscreen = null; });
-    await offscreen;
-  }
-  try {
-    return (await chrome.runtime.sendMessage({ to: 'offscreen' })) as string ?? '';
-  } finally {
-    await chrome.offscreen.closeDocument().catch(() => undefined);
-  }
+let reading: Promise<unknown> = Promise.resolve();
+/** One read at a time: there can only be one offscreen document, and it is closed after each read. */
+function readClipboard(): Promise<string> {
+  const next = reading.catch(() => undefined).then(async () => {
+    if (!(await chrome.offscreen.hasDocument())) {
+      await chrome.offscreen.createDocument({
+        url: 'offscreen.html',
+        reasons: ['CLIPBOARD' as chrome.offscreen.Reason],
+        justification: 'Прочитать буфер обмена после нажатия Ctrl+Shift+V',
+      });
+    }
+    try {
+      return (await chrome.runtime.sendMessage({ to: 'offscreen' })) as string ?? '';
+    } finally {
+      await chrome.offscreen.closeDocument().catch(() => undefined);
+    }
+  });
+  reading = next;
+  return next;
 }
 
 const busy = new Set<number>();
@@ -69,10 +73,17 @@ async function paste(tabId: number): Promise<PasteReply> {
     if (!text) return { state: 'error', msg: 'В буфере нет текста' };
     const settings = await loadSettings();
     const check = checkText(text, settings.layout);
+    if (check.tooLong) return { state: 'error', msg: 'В буфере слишком длинный текст' };
     if (settings.confirmAlways || needsConfirm(check)) {
       // Session storage lives in memory only; the confirm window removes the entry at once
-      await chrome.storage.session.set({ pending: { text, target: found.target } });
-      await chrome.windows.create({ url: 'confirm.html', type: 'popup', width: 500, height: 560 });
+      const key = `pending-${crypto.randomUUID()}`;
+      await chrome.storage.session.set({ [key]: { text, target: found.target } });
+      try {
+        await chrome.windows.create({ url: `confirm.html#${key}`, type: 'popup', width: 500, height: 560 });
+      } catch (e) {
+        await chrome.storage.session.remove(key);
+        throw e;
+      }
       return { state: 'confirm' };
     }
     await startTyping(found.target, text, settings.layout, settings.speed);
@@ -90,7 +101,7 @@ chrome.runtime.onMessage.addListener((msg: { to?: string; type?: string }, sende
   if (msg?.to !== 'background' || sender.id !== chrome.runtime.id || tabId === undefined) return;
   if (msg.type === 'paste') { void paste(tabId).then(reply); return true; }
   if (msg.type === 'hasConsole') {
-    void findConsole(tabId).then(f => reply('target' in f && f.target.frameId === sender.frameId), () => reply(false));
+    void findConsole(tabId).then(f => reply('target' in f && f.target.documentId === sender.documentId), () => reply(false));
     return true;
   }
   if (msg.type === 'cancel') {

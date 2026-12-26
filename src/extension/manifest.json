@@ -9,6 +9,9 @@
   "permissions": ["activeTab", "scripting", "storage", "offscreen", "clipboardRead"],
   "optional_host_permissions": ["https://*/*"],
   "background": { "service_worker": "background.js" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "vCPaste",

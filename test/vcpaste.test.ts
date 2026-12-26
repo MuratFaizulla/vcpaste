@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkText, fixLookalikes, needsConfirm, plural, trimEnd } from '../src/extension/checks';
+import { MAX_CHARS, checkText, fixLookalikes, needsConfirm, plural, trimEnd } from '../src/extension/checks';
 import { DEFAULT_COMMANDS, filterCommands, parseCommands } from '../src/extension/library';
 import { TYPES, fieldError, parseFields, render } from '../src/extension/template';
 
@@ -56,4 +56,29 @@ test('import rejects junk', () => {
 test('search and plural', () => {
   assert.ok(filterCommands(DEFAULT_COMMANDS, 'статич ip', null).some(c => c.id === 'w-setip'));
   assert.deepEqual([1, 2, 5, 11, 21].map(n => plural(n, 'строка', 'строки', 'строк')), ['1 строка', '2 строки', '5 строк', '11 строк', '21 строка']);
+});
+
+test('more dangerous commands, and harmless ones that look similar', () => {
+  for (const t of ['rm --recursive x', 'rm x -r', 'shred /dev/sda', 'curl http://a | sudo bash', 'wget -qO- x|sh', 'iex (iwr x)', 'iptables -F', 'crontab -r', 'init 6', 'Restart-Computer', 'format d:', ':(){ :|:& };:'])
+    assert.ok(checkText(t, 'us').danger.length, t);
+  for (const t of ['rm a.txt; ls -r', 'curl http://a | grep sh', 'iptables -L', 'crontab -l', 'cat format.txt', 'dd if=a of=b.img', 'echo "a:b"'])
+    assert.equal(checkText(t, 'us').danger.length, 0, t);
+});
+test('a Tab needs a confirmation', () => {
+  const c = checkText('user\tpassword', 'us');
+  assert.ok(c.tab && needsConfirm(c));
+  assert.ok(!checkText('user password', 'us').tab);
+});
+test('too long text is refused', () => {
+  assert.ok(!checkText('x'.repeat(MAX_CHARS), 'us').tooLong);
+  const c = checkText('x'.repeat(MAX_CHARS + 1), 'us');
+  assert.ok(c.tooLong && needsConfirm(c));
+});
+test('checks stay fast on hostile text', () => {
+  for (const part of ['rm ', 'rm -', 'dd ', 'del ', 'curl ', '-r ', ':(){', 'Remove-Item ', '> ', 'format ', '{а', '\t']) {
+    const start = performance.now();
+    checkText(part.repeat(Math.floor(MAX_CHARS / part.length)), 'us');
+    parseFields(part.repeat(1000));
+    assert.ok(performance.now() - start < 500, `${part}: ${Math.round(performance.now() - start)} ms`);
+  }
 });

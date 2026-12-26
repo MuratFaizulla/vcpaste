@@ -3,11 +3,9 @@
 
 export interface WmksWidget {
   sendInputString(text: string): void;
-  option?(name: string): unknown;
   /** Internal VNC decoder; onKeyVScan(scanCode, down) sends a raw key event. */
   _vncDecoder?: {
     onKeyVScan?(scanCode: number, down: number): void;
-    _serverInitialized?: boolean;
   };
 }
 
@@ -15,7 +13,7 @@ export interface JQueryLike {
   (el: Element): unknown;
   data(el: Element): Record<string, unknown> | undefined;
   data(el: Element, key: string): unknown;
-  fn?: { jquery?: string };
+  hasData?(el: Element): boolean;
 }
 
 declare global {
@@ -32,24 +30,10 @@ export interface PageResult {
 
 export interface DetectResult {
   found: boolean;
-  origin: string;
-  host?: string;
-  /** State of the console's "Enforce US Keyboard Layout" button, null if not present. */
-  enforced?: boolean | null;
+  /** Page title, usually the name of the VM. */
+  title?: string;
   /** True if raw scan codes can be sent (needed for AltGr characters). */
   scanCodes?: boolean;
-}
-
-/** Diagnostics for one frame. Contains no user input. */
-export interface DiagnosticsReport {
-  url: string;
-  jquery: string | null;
-  wmksGlobal: string;
-  iframes: number;
-  instance: string | null;
-  methods: string[];
-  layoutButton: { label: string; enforced: boolean } | null;
-  keyboardLayoutId: unknown;
 }
 
 /** State of a running script job in the page. Contains no text. */

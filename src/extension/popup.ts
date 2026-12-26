@@ -2,7 +2,7 @@ import { checkText, needsConfirm, trimEnd } from './checks';
 import type { PanelNews } from './content';
 import { filterCommands, type Command } from './library';
 import { cancelTyping, errorMessage, findConsole, getStatus, startTyping, waitForJob, type Target } from './sender';
-import { loadSettings, saveSettings, type Settings } from './settings';
+import { loadSettings, updateCommands, type Settings } from './settings';
 import { TYPES, fieldError, parseFields, render, renderParts } from './template';
 import { $, h, showChecks } from './ui';
 
@@ -35,7 +35,7 @@ function requireTarget(): Target | null {
 
 /** Tells the console page to fold the panel or show a notice. */
 function tell(m: PanelNews): void {
-  if (embedded && target) void chrome.tabs.sendMessage(target.tabId, { to: 'content', ...m }, { frameId: target.frameId }).catch(() => undefined);
+  if (embedded && target) void chrome.tabs.sendMessage(target.tabId, { to: 'content', ...m }, { documentId: target.documentId }).catch(() => undefined);
 }
 
 async function follow(t: Target, start: () => Promise<unknown>): Promise<boolean> {
@@ -48,6 +48,7 @@ async function follow(t: Target, start: () => Promise<unknown>): Promise<boolean
       const bar = $<HTMLProgressElement>('jobBar');
       bar.max = Math.max(1, s.total);
       bar.value = s.sent;
+      if (s.running) tell({ type: 'progress' });
     });
     const msg = end.cancelled ? 'Остановлено. Проверьте, что успело напечататься.' : 'Напечатано.';
     note(msg, end.cancelled ? 'err' : 'ok');
@@ -149,6 +150,7 @@ function drawList(): void {
     change.setAttribute('aria-label', `Изменить: ${cmd.name}`);
     change.addEventListener('click', () => { current = cmd; openEdit(cmd); });
     const code = h('code');
+    b.title = cmd.template; // the list may cut a long command
     highlighted(code, cmd.template, Object.fromEntries(parseFields(cmd.template).map(f => [f.name, ''])));
     b.append(h('span', 'name', cmd.name), code);
     b.addEventListener('click', () => choose(cmd));
@@ -258,15 +260,13 @@ $('eForm').addEventListener('submit', async e => {
   const template = trimEnd($<HTMLTextAreaElement>('eTpl').value);
   if (!name || !template.trim()) { $('eError').textContent = 'Заполните название и команду.'; return; }
   const cmd: Command = { id: editing?.id ?? crypto.randomUUID(), name, group: $<HTMLInputElement>('eGroup').value.trim() || 'Мои', template };
-  settings.commands = editing ? settings.commands.map(c => (c.id === cmd.id ? cmd : c)) : [...settings.commands, cmd];
-  await saveSettings({ commands: settings.commands });
+  settings.commands = await updateCommands(now => (now.some(c => c.id === cmd.id) ? now.map(c => (c.id === cmd.id ? cmd : c)) : [...now, cmd]));
   drawList();
   openCommand(cmd);
 });
 $('eDelete').addEventListener('click', async () => {
   if ($('eDelete').textContent === 'Удалить') { $('eDelete').textContent = 'Точно удалить?'; return; }
-  settings.commands = settings.commands.filter(c => c.id !== editing?.id);
-  await saveSettings({ commands: settings.commands });
+  settings.commands = await updateCommands(now => now.filter(c => c.id !== editing?.id));
   drawList();
   show('home');
   openTab('tabCmds');
@@ -280,7 +280,8 @@ document.addEventListener('keydown', e => { if (embedded && e.key === 'Escape') 
 
 /** Any site can put popup.html into a frame, so only sites the user allowed may show it. */
 async function mayShow(): Promise<boolean> {
-  if (!embedded) return true;
+  // A web page may also open popup.html in its own tab or window; the toolbar popup has no tab
+  if (!embedded) return !(await chrome.tabs.getCurrent());
   const origins = [...location.ancestorOrigins];
   if (!origins.length || origins.some(o => !o.startsWith('https://'))) return false;
   return chrome.permissions.contains({ origins: origins.map(o => `https://${new URL(o).hostname}/*`) });
@@ -303,14 +304,16 @@ async function init(): Promise<void> {
   document.body.classList.add('shown');
   $('collapse').hidden = !embedded;
   settings = await loadSettings();
+  // The panel stays open for hours: follow changes from other tabs and the options page
+  chrome.storage.onChanged.addListener((_, area) => {
+    if (area === 'local') void loadSettings().then(s => { settings = s; drawList(); refreshPaste(); });
+  });
   drawList();
   refreshPaste();
   const { tab } = await chrome.storage.session.get('tab') as { tab?: string };
   openTab(TABS.some(([t]) => t === tab) ? tab! : embedded ? 'tabCmds' : 'tabPaste');
 
-  // "?tab=" is only used by the automated test
-  const forced = Number(new URLSearchParams(location.search).get('tab'));
-  const id = embedded ? (await chrome.tabs.getCurrent())?.id : forced || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+  const id = embedded ? (await chrome.tabs.getCurrent())?.id : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   if (id === undefined) return;
   const found = await findConsole(id);
   if ('error' in found) {
@@ -322,7 +325,7 @@ async function init(): Promise<void> {
   target = found.target;
   $('target').dataset.kind = 'ready';
   $('tTitle').textContent = 'Консоль готова';
-  $('tDetail').textContent = target.host;
+  $('tDetail').textContent = target.vm ? `${target.vm}, ${target.host}` : target.host;
   void offerHotkey(target.host);
   if ((await getStatus(target))?.running) void follow(target, async () => undefined);
 }

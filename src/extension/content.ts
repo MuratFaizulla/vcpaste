@@ -4,7 +4,7 @@
 import type { PasteReply } from './background';
 
 /** Messages from the panel (popup.html inside the iframe). */
-export type PanelNews = { type: 'typing' | 'collapse' } | { type: 'done' | 'error'; msg: string };
+export type PanelNews = { type: 'typing' | 'progress' | 'collapse' } | { type: 'done' | 'error'; msg: string };
 type PanelMessage = PanelNews & { to: 'content' };
 
 const w = window as unknown as { __vcPasteLoaded?: boolean };
@@ -54,29 +54,44 @@ if (!w.__vcPasteLoaded) {
 
   // ---------- Ctrl+Shift+V ----------
 
+  /**
+   * While text is being typed, keys from the keyboard would mix with it (Ctrl + a typed letter is
+   * a shortcut in the guest). They are held back, Esc stops. The panel renews its lock all the time,
+   * so the keyboard cannot stay locked if the panel disappears.
+   */
+  let lockedUntil = 0;
+  window.addEventListener('keydown', e => {
+    if (!e.isTrusted || Date.now() >= lockedUntil) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape' && !e.repeat) cancel();
+  }, true);
+
   let active = false;
 
-  /** Resolves when Ctrl and Shift are released, so the guest does not see Ctrl+<letter>. */
-  const released = (): Promise<void> => new Promise(done => {
-    const finish = (): void => {
+  /** True once Ctrl and Shift are released, so the guest does not see Ctrl+<letter>. False if they are held too long. */
+  const released = (): Promise<boolean> => new Promise(done => {
+    const finish = (ok = true): void => {
       clearTimeout(limit);
       window.removeEventListener('keyup', onKey, true);
-      window.removeEventListener('blur', finish);
-      done();
+      window.removeEventListener('blur', onBlur);
+      done(ok);
     };
-    const onKey = (e: KeyboardEvent): void => { if (!e.ctrlKey && !e.shiftKey && !e.metaKey) setTimeout(finish, 30); };
-    const limit = setTimeout(finish, 3000);
+    const onBlur = (): void => finish();
+    const onKey = (e: KeyboardEvent): void => { if (e.isTrusted && !e.ctrlKey && !e.shiftKey && !e.metaKey) setTimeout(() => finish(), 30); };
+    const limit = setTimeout(() => finish(false), 3000);
     window.addEventListener('keyup', onKey, true);
-    window.addEventListener('blur', finish);
+    window.addEventListener('blur', onBlur);
   });
 
   const run = async (): Promise<void> => {
     active = true;
     try {
-      await released();
+      if (!(await released())) { toast('Отпустите Ctrl и Shift и нажмите ещё раз', 'err'); return; }
       typing();
+      lockedUntil = Infinity;
       let r: PasteReply;
-      try { r = await chrome.runtime.sendMessage({ to: 'background', type: 'paste' }) as PasteReply; } finally { clearTimeout(slow); }
+      try { r = await chrome.runtime.sendMessage({ to: 'background', type: 'paste' }) as PasteReply; } finally { clearTimeout(slow); lockedUntil = 0; }
       if (r.state === 'confirm') hideToast();
       else if (r.state === 'error') toast(r.msg, 'err');
       else if (r.state === 'cancelled') toast('Остановлено', 'err');
@@ -92,6 +107,8 @@ if (!w.__vcPasteLoaded) {
   // code, not key: works with a Russian or Kazakh layout on the PC.
   window.addEventListener('keydown', e => {
     if (!e.isTrusted || e.code !== 'KeyV' || !e.shiftKey || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    // Other pages of vCenter keep the normal shortcut
+    if (!document.querySelector('canvas')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!active && !e.repeat) void run();
@@ -216,14 +233,21 @@ if (!w.__vcPasteLoaded) {
   window.addEventListener('resize', place);
 
   let enabled = false;
+  let watching = false;
   /** Adds the button once this frame has a console (it appears a moment after loading). */
   const watch = async (): Promise<void> => {
-    for (let i = 0; i < 40 && enabled && !float; i++) {
-      try {
-        if (await chrome.runtime.sendMessage({ to: 'background', type: 'hasConsole' }) === true && enabled) createFloat();
-      } catch { return; }
-      if (!float) await new Promise(r => setTimeout(r, 1500));
+    if (watching) return;
+    watching = true;
+    // No canvas, no console: the check is cheap on all other pages of vCenter
+    for (let i = 0; enabled && !float; i++) {
+      if (!document.hidden && document.querySelector('canvas')) {
+        try {
+          if (await chrome.runtime.sendMessage({ to: 'background', type: 'hasConsole' }) === true && enabled) createFloat();
+        } catch { break; }
+      }
+      if (!float) await new Promise(r => setTimeout(r, i < 40 ? 1500 : 10_000));
     }
+    watching = false;
   };
   const apply = (on: boolean): void => {
     if (on === enabled) return;
@@ -242,7 +266,8 @@ if (!w.__vcPasteLoaded) {
   chrome.runtime.onMessage.addListener((m: PanelMessage) => {
     if (m?.to !== 'content') return;
     if (m.type === 'typing') { setOpen(false); typing(); }
+    if (m.type === 'typing' || m.type === 'progress') lockedUntil = Date.now() + 3000;
     if (m.type === 'collapse') setOpen(false);
-    if (m.type === 'done' || m.type === 'error') { clearTimeout(slow); toast(m.msg, m.type === 'done' ? 'ok' : 'err'); }
+    if (m.type === 'done' || m.type === 'error') { clearTimeout(slow); lockedUntil = 0; toast(m.msg, m.type === 'done' ? 'ok' : 'err'); }
   });
 }

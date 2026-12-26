@@ -8,12 +8,14 @@ const yes = $<HTMLButtonElement>('yes');
 
 async function main(): Promise<void> {
   const settings = await loadSettings();
-  const { pending } = await chrome.storage.session.get('pending') as { pending?: { text: string; target: Target } };
-  await chrome.storage.session.remove('pending');
+  const key = location.hash.slice(1);
+  if (!key.startsWith('pending-')) { window.close(); return; }
+  const pending = (await chrome.storage.session.get(key))[key] as { text: string; target: Target } | undefined;
+  await chrome.storage.session.remove(key);
   if (!pending) { window.close(); return; }
   const target = pending.target;
   let busy = false;
-  $('host').textContent = target.host;
+  $('host').textContent = target.vm ? `${target.vm}, ${target.host}` : target.host;
   text.value = pending.text;
 
   const refresh = (): void => {
