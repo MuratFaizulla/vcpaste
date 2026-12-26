@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>vCPaste</title><link rel="stylesheet" href="styles.css"></head>
+<body class="popup">
+<header class="bar">
+  <img src="icons/icon-32.png" width="24" height="24" alt="">
+  <h1>vCPaste</h1>
+  <button id="options" class="barbtn">Настройки</button>
+</header>
+<div id="target" class="target" data-kind="load" aria-live="polite"><span class="dot"></span><div><b id="tTitle">Ищу консоль…</b><span id="tDetail"></span></div></div>
+<div id="hotkey" class="alert info" hidden><span id="hotkeyText"></span><button id="hotkeyOn" class="link">Включить</button></div>
+
+<main id="home">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabPaste" aria-controls="paste" aria-selected="true">Вставка</button>
+    <button role="tab" id="tabCmds" aria-controls="cmds" aria-selected="false">Команды</button>
+    <button role="tab" id="tabKeys" aria-controls="keys" aria-selected="false">Клавиши</button>
+  </div>
+  <section id="paste" role="tabpanel" aria-labelledby="tabPaste">
+    <div class="row between"><label for="text">Текст для консоли</label><button id="fromClip" class="link">Взять из буфера</button></div>
+    <textarea id="text" rows="5" spellcheck="false" autocomplete="off"></textarea>
+    <div class="row"><label class="check"><input type="checkbox" id="hide"> Скрыть текст</label><label class="check"><input type="checkbox" id="enter"> Нажать Enter в конце</label></div>
+    <div id="checks" aria-live="polite"></div>
+    <div class="actions"><button id="send" class="primary">Напечатать</button></div>
+  </section>
+  <section id="cmds" role="tabpanel" aria-labelledby="tabCmds" hidden>
+    <div class="row between"><input id="search" type="search" placeholder="Найти команду" aria-label="Найти команду"><button id="add" class="outline">Добавить</button></div>
+    <div id="groups" class="groups" role="group" aria-label="Группы команд"></div>
+    <div id="list" class="list"></div>
+  </section>
+  <section id="keys" role="tabpanel" aria-labelledby="tabKeys" hidden>
+    <p class="hint">Клавиша сразу нажмётся внутри ВМ.</p>
+    <div id="keyList" class="keys"></div>
+  </section>
+</main>
+
+<main id="detail" hidden>
+  <button class="link back" id="dBack">Все команды</button>
+  <div class="row between"><h2 id="dName"></h2><button id="dEdit" class="link">Изменить</button></div>
+  <form id="dForm" novalidate>
+    <div id="dFields"></div>
+    <div class="label">Готовая команда</div>
+    <pre id="dPreview" class="term"></pre>
+    <div id="dChecks" aria-live="polite"></div>
+    <div class="actions"><button type="submit" id="dSend" class="primary">Напечатать</button></div>
+  </form>
+</main>
+
+<main id="edit" hidden>
+  <button class="link back" id="eBack">Отмена</button>
+  <h2 id="eTitle">Новая команда</h2>
+  <form id="eForm" novalidate>
+    <label for="eName">Название</label><input id="eName" maxlength="100" autocomplete="off">
+    <label for="eGroup">Группа</label><input id="eGroup" maxlength="40" list="eGroups" autocomplete="off"><datalist id="eGroups"></datalist>
+    <label for="eTpl">Команда</label><textarea id="eTpl" rows="3" spellcheck="false" maxlength="4000"></textarea>
+    <p class="hint">Поле пишется в скобках: <code>ping {Адрес}</code>. С проверкой: <code>{Адрес:ip}</code>, <code>{Порт:port=22}</code>, <code>{Служба:name}</code>. Пароли сюда не записывайте.</p>
+    <div id="eFields" class="hint"></div>
+    <div id="eError" class="error" aria-live="polite"></div>
+    <div class="actions"><button type="button" id="eDelete" class="link red" hidden>Удалить</button><button type="submit" class="primary">Сохранить</button></div>
+  </form>
+</main>
+
+<footer id="job" hidden><span id="jobText" aria-live="polite"></span><progress id="jobBar"></progress><button id="stop" class="outline">Стоп</button></footer>
+<script src="popup.js"></script>
+</body></html>

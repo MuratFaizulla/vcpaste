@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "vCPaste – вставка в консоль vCenter и vCloud",
+  "short_name": "vCPaste",
+  "version": "1.0.0",
+  "description": "Печатает текст из буфера и готовые команды в веб-консоль ВМ, где обычная вставка не работает. Не связано с VMware и Broadcom.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "permissions": ["activeTab", "scripting", "storage", "offscreen", "clipboardRead"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "vCPaste",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y" }, "description": "Открыть vCPaste" }
+  }
+}

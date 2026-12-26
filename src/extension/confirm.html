@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Проверьте текст – vCPaste</title><link rel="stylesheet" href="styles.css"></head>
+<body class="confirm">
+<header class="bar"><img src="icons/icon-32.png" width="24" height="24" alt=""><h1>Проверьте текст</h1></header>
+<main>
+  <p class="hint">Консоль: <b id="host"></b></p>
+  <div id="checks" aria-live="polite"></div>
+  <label for="text">Будет напечатано</label>
+  <textarea id="text" spellcheck="false"></textarea>
+  <div id="msg" class="error" aria-live="polite"></div>
+  <progress id="bar" hidden></progress>
+  <div class="actions"><button id="no" class="outline">Отмена</button><button id="yes" class="primary">Напечатать</button></div>
+</main>
+<script src="confirm.js"></script>
+</body></html>
