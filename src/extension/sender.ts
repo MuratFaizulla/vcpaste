@@ -1,6 +1,6 @@
 // Finds the console in a tab and types into it. Used by popup, confirm window and background.
 
-import { SCAN, textToStrokes } from './keystrokes';
+import { textToStrokes } from './keystrokes';
 import { convertText } from './layout';
 import { cancelJob, detectConsole, jobStatus, startJob, startKeyJob } from './page';
 import { SPEEDS, chunkText, type Speed } from './script';
@@ -42,7 +42,7 @@ export async function startTyping(t: Target, text: string, layout: string, speed
   return unwrap(res?.result as JobStatus | PageResult | undefined);
 }
 
-export async function startStrokes(t: Target, strokes: number[][], delay: number): Promise<JobStatus> {
+async function startStrokes(t: Target, strokes: number[][], delay: number): Promise<JobStatus> {
   const [res] = await chrome.scripting.executeScript({ ...where(t), func: startKeyJob, args: [strokes, delay] });
   return unwrap(res?.result as JobStatus | PageResult | undefined);
 }
@@ -69,17 +69,5 @@ export async function waitForJob(t: Target, onProgress?: (s: JobStatus) => void)
     await new Promise(r => setTimeout(r, 150));
   }
 }
-
-const CTRL = 0x1d, ALT = 0x38;
-/** Special keys, as strokes of scan codes. */
-export const KEYS: readonly { name: string; stroke: number[]; ask?: boolean }[] = [
-  { name: 'Enter', stroke: [SCAN.Enter] },
-  { name: 'Tab', stroke: [SCAN.Tab] },
-  { name: 'Esc', stroke: [0x01] },
-  { name: 'Ctrl+C', stroke: [CTRL, SCAN.KeyC] },
-  { name: 'F2', stroke: [0x3c] },
-  { name: 'F12', stroke: [0x58] },
-  { name: 'Ctrl+Alt+Del', stroke: [CTRL, ALT, 0x153], ask: true },
-];
 
 export { message as errorMessage };

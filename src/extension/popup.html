@@ -13,7 +13,6 @@
   <div class="tabs" role="tablist">
     <button role="tab" id="tabPaste" aria-controls="paste" aria-selected="true">Вставка</button>
     <button role="tab" id="tabCmds" aria-controls="cmds" aria-selected="false">Команды</button>
-    <button role="tab" id="tabKeys" aria-controls="keys" aria-selected="false">Клавиши</button>
   </div>
   <section id="paste" role="tabpanel" aria-labelledby="tabPaste">
     <div class="row between"><label for="text">Текст для консоли</label><button id="fromClip" class="link">Взять из буфера</button></div>
@@ -26,10 +25,6 @@
     <div class="row between"><input id="search" type="search" placeholder="Найти команду" aria-label="Найти команду"><button id="add" class="outline">Добавить</button></div>
     <div id="groups" class="groups" role="group" aria-label="Группы команд"></div>
     <div id="list" class="list"></div>
-  </section>
-  <section id="keys" role="tabpanel" aria-labelledby="tabKeys" hidden>
-    <p class="hint">Клавиша сразу нажмётся внутри ВМ.</p>
-    <div id="keyList" class="keys"></div>
   </section>
 </main>
 

@@ -1,6 +1,6 @@
 {
   "name": "vcpaste",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Вставка текста и команд в веб-консоль ВМ",
   "license": "MIT",

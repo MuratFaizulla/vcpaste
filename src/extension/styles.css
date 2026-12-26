@@ -42,7 +42,7 @@ textarea.masked{-webkit-text-security:disc}
 .item{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 12px}.item:hover{background:var(--sel)}
 .item:focus-visible{outline-offset:-2px}.item .name{display:block}.item code{display:block;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .item mark{background:none;color:var(--blue)}.empty{padding:0 12px;color:var(--soft)}
-.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.hint{color:var(--soft);margin:4px 0 12px;font-size:13px}.hint b{color:var(--ink);font-weight:500}
+.hint{color:var(--soft);margin:4px 0 12px;font-size:13px}.hint b{color:var(--ink);font-weight:500}
 .error{color:var(--red);font-size:13px;min-height:19px}.field label{margin-top:6px}
 .term{background:var(--term);color:#e3eaed;border-radius:3px;padding:12px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .term mark{background:none;color:var(--mark);border-bottom:1px dashed}.term mark.set{border:0}

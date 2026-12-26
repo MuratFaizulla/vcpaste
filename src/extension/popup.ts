@@ -1,6 +1,6 @@
 import { checkText, trimEnd } from './checks';
 import { filterCommands, type Command } from './library';
-import { KEYS, cancelTyping, errorMessage, findConsole, getStatus, startStrokes, startTyping, waitForJob, type Target } from './sender';
+import { cancelTyping, errorMessage, findConsole, getStatus, startTyping, waitForJob, type Target } from './sender';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { TYPES, fieldError, parseFields, render, renderParts } from './template';
 import { $, h, showChecks } from './ui';
@@ -58,7 +58,7 @@ $('stop').addEventListener('click', () => { if (target) void cancelTyping(target
 
 // ---------- Tabs ----------
 
-const TABS = [['tabPaste', 'paste'], ['tabCmds', 'cmds'], ['tabKeys', 'keys']] as const;
+const TABS = [['tabPaste', 'paste'], ['tabCmds', 'cmds']] as const;
 function openTab(id: string): void {
   for (const [tab, panel] of TABS) {
     const on = tab === id;
@@ -245,21 +245,6 @@ $('eDelete').addEventListener('click', async () => {
   show('home');
   openTab('tabCmds');
 });
-
-// ---------- Keys ----------
-
-for (const key of KEYS) {
-  const b = h('button', 'outline', key.name);
-  let sure = false;
-  b.addEventListener('click', () => {
-    if (key.ask && !sure) { sure = true; b.textContent = `${key.name}: точно?`; setTimeout(() => { sure = false; b.textContent = key.name; }, 4000); return; }
-    const t = requireTarget();
-    if (!t) return;
-    if (!t.scanCodes) { note('Эта консоль не принимает отдельные клавиши.', 'err'); return; }
-    void follow(t, () => startStrokes(t, [key.stroke], 10));
-  });
-  $('keyList').append(b);
-}
 
 // ---------- Start ----------
 
