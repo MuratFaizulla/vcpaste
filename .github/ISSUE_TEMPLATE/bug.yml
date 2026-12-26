@@ -1,0 +1,33 @@
+name: Ошибка
+description: Что-то работает не так
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Не указывайте пароли, настоящие адреса серверов и имена клиентов. На скриншотах их тоже закройте.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Что вы сделали, чего ждали и что получилось
+    validations:
+      required: true
+  - type: dropdown
+    id: console
+    attributes:
+      label: Консоль
+      options: [vCenter, vCloud Director]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Версии
+      placeholder: vCPaste 1.5.0, vSphere 8.0, Chrome 143
+    validations:
+      required: true
+  - type: input
+    id: guest
+    attributes:
+      label: Система внутри ВМ
+      placeholder: Ubuntu 24.04

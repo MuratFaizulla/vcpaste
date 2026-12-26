@@ -3,13 +3,16 @@
 <p align="center">Расширение Chrome, которое печатает текст и готовые команды<br>в веб-консоль виртуальной машины vCenter и vCloud Director</p>
 <p align="center">
   <a href="https://github.com/MuratFaizulla/vcpaste/actions/workflows/ci.yml"><img src="https://github.com/MuratFaizulla/vcpaste/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Chrome-116%2B-0079b8" alt="Chrome 116 и новее">
+  <img src="https://img.shields.io/badge/Manifest-V3-0079b8" alt="Manifest V3">
 </p>
 <p align="center">
   <a href="docs/vcpaste-guide.mp4"><b>Видеоинструкция (1:19)</b></a> ·
   <a href="#установка">Установка</a> ·
   <a href="#использование">Использование</a> ·
   <a href="#команды">Команды</a> ·
-  <a href="#безопасность">Безопасность</a>
+  <a href="#безопасность">Безопасность</a> ·
+  <a href="#поддержка">Поддержка</a>
 </p>
 
 [![Настройка статического IP через vCPaste](docs/demo.gif)](docs/vcpaste-guide.mp4)
@@ -63,6 +66,12 @@ npm run build
 Готовое расширение появится в папке `dist/extension`, её и выберите на шаге 3.
 
 </details>
+
+## Как это работает
+
+1. vCPaste находит на странице консоль ВМ и проверяет текст: опасные команды, русские буквы, несколько строк.
+2. Каждый символ превращается в нажатие клавиши и передаётся в консоль.
+3. ВМ получает обычный ввод с клавиатуры, поэтому печать работает и на экране входа, и до настройки сети.
 
 ## Использование
 
@@ -155,7 +164,7 @@ ping -c 4 {Адрес:ip=8.8.8.8}
 | Нет кнопки в углу | Добавьте адрес консоли в настройках и обновите вкладку. У vCloud Director нужен адрес, который открыт в окне консоли |
 | Печатаются не те символы | Включите в ВМ английскую раскладку и выключите Caps Lock |
 | Теряются буквы | В настройках выберите скорость **Медленно** |
-| Перестало работать после обновления vSphere | vCPaste использует внутренние функции консоли VMware, они могли измениться. Создайте [Issue](https://github.com/MuratFaizulla/vcpaste/issues) с версией vSphere |
+| Перестало работать после обновления vSphere | vCPaste использует внутренние функции консоли VMware, они могли измениться. Напишите в [поддержку](#поддержка) |
 
 ## Разработка
 
@@ -167,3 +176,10 @@ ping -c 4 {Адрес:ip=8.8.8.8}
 | `npm run test:e2e` | расширение в настоящем Chrome на имитации консоли |
 
 Перед первым запуском `test:e2e` выполните `npx playwright install chromium`. GitHub запускает все проверки при каждом изменении, готовая сборка лежит в **Actions → запуск → Artifacts**.
+
+## Поддержка
+
+- Ошибка или идея: [создайте обращение](https://github.com/MuratFaizulla/vcpaste/issues/new/choose). Не указывайте в нём пароли, настоящие адреса и имена клиентов.
+- Что изменилось: [история версий](CHANGELOG.md).
+
+Автор: [MuratFaizulla](https://github.com/MuratFaizulla).
