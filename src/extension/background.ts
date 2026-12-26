@@ -1,10 +1,15 @@
 // Handles Ctrl+Shift+V from content.ts and keeps the shortcut registered on allowed sites only.
 
 import { checkText, needsConfirm, trimEnd } from './checks';
-import { cancelTyping, errorMessage, findConsole, startTyping, waitForJob } from './sender';
+import type { PanelNews } from './content';
+import type { ClipboardRequest } from './offscreen';
+import { cancelTyping, errorMessage, findConsole, startTyping, waitForJob, type Target } from './sender';
 import { loadSettings } from './settings';
 
-export type PasteReply = { state: 'done' | 'cancelled'; chars: number } | { state: 'confirm' } | { state: 'error'; msg: string };
+export type PasteReply = { state: 'done' | 'cancelled' } | { state: 'confirm' } | { state: 'error'; msg: string };
+
+/** What the confirm window gets and, once approved, sends back. */
+export interface Confirmed { target: Target; text: string; original: string }
 
 const SCRIPT_ID = 'hotkey';
 
@@ -40,10 +45,10 @@ chrome.runtime.onStartup.addListener(() => { void syncHotkey(); });
 chrome.permissions.onAdded.addListener(p => { void syncHotkey().then(() => injectOpenTabs(p.origins ?? [])); });
 chrome.permissions.onRemoved.addListener(() => { void syncHotkey(); });
 
-let reading: Promise<unknown> = Promise.resolve();
-/** One read at a time: there can only be one offscreen document, and it is closed after each read. */
-function readClipboard(): Promise<string> {
-  const next = reading.catch(() => undefined).then(async () => {
+let queue: Promise<unknown> = Promise.resolve();
+/** One request at a time: there can only be one offscreen document, and it is closed after each use. */
+function clipboard(request: ClipboardRequest): Promise<unknown> {
+  const next = queue.catch(() => undefined).then(async () => {
     if (!(await chrome.offscreen.hasDocument())) {
       await chrome.offscreen.createDocument({
         url: 'offscreen.html',
@@ -52,13 +57,42 @@ function readClipboard(): Promise<string> {
       });
     }
     try {
-      return (await chrome.runtime.sendMessage({ to: 'offscreen' })) as string ?? '';
+      return await chrome.runtime.sendMessage(request);
     } finally {
       await chrome.offscreen.closeDocument().catch(() => undefined);
     }
   });
-  reading = next;
+  queue = next;
   return next;
+}
+
+async function readClipboard(): Promise<string> {
+  const text = await clipboard({ to: 'offscreen', op: 'read' });
+  return typeof text === 'string' ? text : '';
+}
+
+/** Tells the console page what is going on. */
+const tell = (t: Target, m: PanelNews): void => {
+  void chrome.tabs.sendMessage(t.tabId, { to: 'content', ...m }, { documentId: t.documentId }).catch(() => undefined);
+};
+
+/** Types text that the user approved in the confirm window. Answers as soon as typing has started. */
+async function typeConfirmed({ target, text, original }: Confirmed): Promise<{ error?: string }> {
+  const settings = await loadSettings();
+  try {
+    // The confirm window is in front. Bring the console back, so the user sees where the text goes.
+    const tab = await chrome.tabs.update(target.tabId, { active: true });
+    if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+    await startTyping(target, text, settings.layout, settings.speed);
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+  tell(target, { type: 'typing' });
+  void waitForJob(target, s => { if (s.running) tell(target, { type: 'progress' }); }).then(async end => {
+    tell(target, end.cancelled ? { type: 'error', msg: 'Остановлено. Проверьте, что успело напечататься.' } : { type: 'done', msg: 'Напечатано.' });
+    if (!end.cancelled && settings.clearClipboard) await clipboard({ to: 'offscreen', op: 'clear', text: original });
+  }).catch(e => tell(target, { type: 'error', msg: errorMessage(e) }));
+  return {};
 }
 
 const busy = new Set<number>();
@@ -69,7 +103,8 @@ async function paste(tabId: number): Promise<PasteReply> {
   try {
     const found = await findConsole(tabId);
     if ('error' in found) return { state: 'error', msg: found.error };
-    const text = trimEnd(await readClipboard());
+    const original = await readClipboard();
+    const text = trimEnd(original);
     if (!text) return { state: 'error', msg: 'В буфере нет текста' };
     const settings = await loadSettings();
     const check = checkText(text, settings.layout);
@@ -77,7 +112,7 @@ async function paste(tabId: number): Promise<PasteReply> {
     if (settings.confirmAlways || needsConfirm(check)) {
       // Session storage lives in memory only; the confirm window removes the entry at once
       const key = `pending-${crypto.randomUUID()}`;
-      await chrome.storage.session.set({ [key]: { text, target: found.target } });
+      await chrome.storage.session.set({ [key]: { text, original, target: found.target } satisfies Confirmed });
       try {
         await chrome.windows.create({ url: `confirm.html#${key}`, type: 'popup', width: 500, height: 640 });
       } catch (e) {
@@ -88,7 +123,8 @@ async function paste(tabId: number): Promise<PasteReply> {
     }
     await startTyping(found.target, text, settings.layout, settings.speed);
     const end = await waitForJob(found.target);
-    return { state: end.cancelled ? 'cancelled' : 'done', chars: check.chars };
+    if (!end.cancelled && settings.clearClipboard) await clipboard({ to: 'offscreen', op: 'clear', text: original });
+    return { state: end.cancelled ? 'cancelled' : 'done' };
   } catch (e) {
     return { state: 'error', msg: errorMessage(e) };
   } finally {
@@ -96,10 +132,14 @@ async function paste(tabId: number): Promise<PasteReply> {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg: { to?: string; type?: string }, sender, reply) => {
+chrome.runtime.onMessage.addListener((msg: { to?: string; type?: string; confirmed?: Confirmed }, sender, reply) => {
   const tabId = sender.tab?.id;
   if (msg?.to !== 'background' || sender.id !== chrome.runtime.id || tabId === undefined) return;
   if (msg.type === 'paste') { void paste(tabId).then(reply); return true; }
+  if (msg.type === 'confirmed' && msg.confirmed && sender.url?.startsWith(chrome.runtime.getURL('confirm.html'))) {
+    void typeConfirmed(msg.confirmed).then(reply);
+    return true;
+  }
   if (msg.type === 'hasConsole') {
     void findConsole(tabId).then(f => reply('target' in f && f.target.documentId === sender.documentId), () => reply(false));
     return true;

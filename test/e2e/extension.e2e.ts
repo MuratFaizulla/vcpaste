@@ -35,7 +35,7 @@ vmTest('types every ASCII character, without Enter and without stuck keys', asyn
   const all = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
   await copy(p, all + '\r\n');
   await paste(p);
-  await until('typed', async () => (await toast(p)).startsWith('Напечатано'));
+  await until('typed', async () => (await toast(p)) === 'Напечатано.');
   assert.equal(await out(p), all);
   assert.deepEqual(await p.evaluate('[vm.combos, [...vm.held], vm.rawV]'), [[], [], 0]);
 });
@@ -141,6 +141,15 @@ vmTest('SECURITY: nothing is typed if the tab now shows another VM', async p => 
   assert.equal(await out(p), '');
 });
 
+vmTest('SECURITY: nothing is typed if only the name of the VM changed meanwhile', async p => {
+  await copy(p, 'one\ntwo');
+  const c = await confirmWindow(p);
+  await p.evaluate("document.title = 'prod-db'");
+  await c.locator('#yes').click();
+  await c.getByText('теперь другая ВМ').waitFor();
+  assert.equal(await out(p), '');
+});
+
 vmTest('SECURITY: two confirm windows keep their own text', async p => {
   await copy(p, 'first\n1');
   const a = await confirmWindow(p);
@@ -157,6 +166,118 @@ vmTest('SECURITY: clipboard text is not left in storage', async p => {
   await until('typed', async () => (await out(p)).includes('secret'));
   const stored = await env.sw.evaluate(async () => JSON.stringify([await chrome.storage.local.get(), await chrome.storage.session.get()]));
   assert.ok(!stored.includes('secret'));
+});
+
+// ---------- Several consoles ----------
+
+vmTest('SECURITY: with five consoles, text goes only where the user acts', async first => {
+  const all = [first];
+  for (let i = 2; i <= 5; i++) all.push(await env.open(`${VM}?vm=${i}`));
+  await copy(first, 'only-here');
+  await paste(all[2]);
+  await until('typed', async () => (await out(all[2])) === 'only-here');
+  const f = await openPanel(all[3]);
+  await openPanel(all[1]); // another panel is open too
+  await f.locator('#list .item').first().click();
+  await until('command', async () => (await out(all[3])) === 'ip -br a');
+  await pause(300);
+  assert.deepEqual(await Promise.all(all.map(out)), ['', '', 'only-here', 'ip -br a', '']);
+});
+
+vmTest('SECURITY: an open panel notices that the page switched to another VM', async p => {
+  const f = await openPanel(p);
+  await p.evaluate(() => { document.title = 'prod-db'; history.pushState(null, '', '?vm=prod-db'); });
+  await f.locator('#list .item').first().click();
+  await f.locator('#tTitle', { hasText: 'prod-db' }).waitFor();
+  assert.equal(await out(p), '');
+});
+
+vmTest('SECURITY: typing stops if the page switches to another VM in the middle', async p => {
+  await copy(p, 'x'.repeat(400));
+  await paste(p);
+  await until('started', async () => (await out(p)).length > 20);
+  await p.evaluate("history.pushState(null, '', '?vm=other')");
+  const at = (await out(p)).length;
+  await until('notice', async () => (await toast(p)).includes('другая ВМ'));
+  assert.ok((await out(p)).length <= at + 1);
+});
+
+vmTest('SECURITY: typing pauses while the console is hidden and stops if it stays hidden', async p => {
+  const hidden = (v: boolean) => p.evaluate(`void Object.defineProperty(document, 'hidden', { configurable: true, value: ${v} })`);
+  await copy(p, 'x'.repeat(400));
+  await paste(p);
+  await until('started', async () => (await out(p)).length > 20);
+  await hidden(true);
+  await pause(100);
+  const before = (await out(p)).length;
+  await pause(600);
+  assert.equal((await out(p)).length, before);
+  await hidden(false);
+  await until('finished', async () => (await out(p)).length === 400);
+
+  await until('idle', async () => (await toast(p)) === 'Напечатано.');
+  await paste(p);
+  await until('started again', async () => (await out(p)).length > 420);
+  await hidden(true);
+  await until('gave up', async () => (await toast(p)).includes('скрыта'), 40_000);
+  const end = (await out(p)).length;
+  await hidden(false);
+  await pause(400);
+  assert.ok(end < 800);
+  assert.equal((await out(p)).length, end);
+});
+
+vmTest('SECURITY: clicks during typing do not reach the console', async p => {
+  await p.evaluate(() => { (window as unknown as { hits: number }).hits = 0; document.getElementById('mainCanvas')!.addEventListener('mousedown', () => { (window as unknown as { hits: number }).hits++; }); });
+  await copy(p, 'x'.repeat(200));
+  await paste(p);
+  await until('started', async () => (await out(p)).length > 10);
+  await p.mouse.click(200, 200);
+  assert.equal(await p.evaluate('hits'), 0);
+  await until('done', async () => (await toast(p)) === 'Напечатано.');
+  await p.mouse.click(200, 200);
+  assert.equal(await p.evaluate('hits'), 1);
+});
+
+// ---------- Passwords ----------
+
+vmTest('SECURITY: a possible password is hidden in the confirm window', async p => {
+  await env.sw.evaluate(() => chrome.storage.local.set({ confirmAlways: true }));
+  await copy(p, 'Pаss-123'); // the first "a" is Cyrillic
+  const c = await confirmWindow(p);
+  assert.equal(await c.locator('#text').evaluate(t => getComputedStyle(t).getPropertyValue('-webkit-text-security')), 'disc');
+  assert.ok(!(await c.locator('#checks').innerText()).includes('русская'));
+  await c.locator('#hide').click();
+  assert.ok((await c.locator('#checks').innerText()).includes('русская'));
+});
+
+vmTest('SECURITY: the notice does not tell the length of the text', async p => {
+  await copy(p, 'Secret-12345');
+  await paste(p);
+  await until('done', async () => (await toast(p)) !== '');
+  assert.ok(!/\d/.test(await toast(p)));
+});
+
+vmTest('the clipboard is cleared if the user wants that, and only then', async p => {
+  const clip = () => p.evaluate(() => navigator.clipboard.readText());
+  await copy(p, 'Secret-1');
+  await paste(p);
+  await until('done', async () => (await toast(p)) === 'Напечатано.');
+  assert.equal(await clip(), 'Secret-1');
+  await env.sw.evaluate(() => chrome.storage.local.set({ clearClipboard: true }));
+  await paste(p);
+  await until('cleared', async () => (await clip()) === '');
+  assert.equal(await out(p), 'Secret-1Secret-1');
+});
+
+vmTest('"press Enter" is switched off again after one use', async p => {
+  const f = await openPanel(p);
+  await f.locator('#tabPaste').click();
+  await f.locator('#text').fill('ls');
+  await f.locator('#enter').check();
+  await f.locator('#send').click();
+  await until('typed', async () => (await out(p)) === 'ls\n');
+  assert.equal(await f.locator('#enter').isChecked(), false);
 });
 
 // ---------- Panel ----------

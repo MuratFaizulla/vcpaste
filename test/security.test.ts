@@ -14,7 +14,7 @@ const manifest = JSON.parse(read('manifest.json'));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 test('permissions are exactly the documented ones', () => {
-  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'clipboardRead', 'offscreen', 'scripting', 'storage']);
+  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'clipboardRead', 'clipboardWrite', 'offscreen', 'scripting', 'storage']);
   assert.deepEqual(manifest.optional_host_permissions, ['https://*/*']);
   for (const key of ['host_permissions', 'content_scripts', 'externally_connectable', 'optional_permissions', 'update_url']) assert.equal(manifest[key], undefined, key);
 });

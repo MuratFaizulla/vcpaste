@@ -11,7 +11,7 @@ import type { DetectResult, JobStatus, PageResult } from './wmks';
  * One loaded console page. documentId, not frameId: after a reload or a switch to another
  * VM in the same tab the old target stops working, so text cannot reach the wrong VM.
  */
-export interface Target { tabId: number; documentId: string; host: string; vm: string; scanCodes: boolean }
+export interface Target { tabId: number; documentId: string; /** Address of the page: another VM has another one. */ page: string; host: string; vm: string; scanCodes: boolean }
 
 export type FindResult = { target: Target } | { error: string; detail: string };
 
@@ -31,8 +31,10 @@ export async function findConsole(tabId: number): Promise<FindResult> {
   const { documentId } = hits[0];
   try {
     // The page can fake what detectConsole returns, so the host is read in the isolated world
-    const [own] = await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, func: () => location.hostname });
-    return { target: { tabId, documentId, host: String(own?.result ?? ''), vm: String(r.title ?? '').trim().slice(0, 80), scanCodes: r.scanCodes === true } };
+    const [own] = await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, func: () => [location.hostname, location.href] });
+    const [host, page] = own?.result ?? [];
+    if (!host || !page) throw new Error('gone');
+    return { target: { tabId, documentId, page, host, vm: String(r.title ?? '').trim().slice(0, 80), scanCodes: r.scanCodes === true } };
   } catch {
     return { error: 'Страница изменилась', detail: 'Откройте окно ещё раз.' };
   }
@@ -58,8 +60,8 @@ function unwrap(r: JobStatus | PageResult | undefined | null): JobStatus {
 /** Starts typing. Throws if a character is not on the layout or the console refuses. */
 export async function startTyping(t: Target, text: string, layout: string, speed: Speed): Promise<JobStatus> {
   if (text.length > MAX_CHARS + 1) throw new Error('Слишком длинный текст.');
-  if (t.scanCodes) return unwrap(await inPage(t, startKeyJob, textToStrokes(text, layout).map(s => [...s]), SPEEDS[speed].strokeDelayMs));
-  return unwrap(await inPage(t, startJob, chunkText(convertText(text, layout)), SPEEDS[speed].delayMs));
+  if (t.scanCodes) return unwrap(await inPage(t, startKeyJob, t.page, t.vm, textToStrokes(text, layout).map(s => [...s]), SPEEDS[speed].strokeDelayMs));
+  return unwrap(await inPage(t, startJob, t.page, t.vm, chunkText(convertText(text, layout)), SPEEDS[speed].delayMs));
 }
 
 export async function getStatus(t: Target): Promise<JobStatus | null> {

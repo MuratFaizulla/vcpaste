@@ -50,13 +50,13 @@ function alertBox(kind: keyof typeof SIGN, text: string): HTMLElement {
 }
 
 /** Shows what may go wrong with the text. onFix gets the corrected text. */
-export function showChecks(box: HTMLElement, c: CheckResult, text: string, onFix: (t: string) => void, enter = false): void {
+export function showChecks(box: HTMLElement, c: CheckResult, text: string, onFix: (t: string) => void, enter = false, secret = false): void {
   box.replaceChildren();
   if (c.tooLong) box.append(alertBox('danger', `Слишком длинный текст: ${c.chars.toLocaleString('ru')} символов, а можно до ${MAX_CHARS.toLocaleString('ru')}.`));
   if (c.tab) box.append(alertBox('warn', 'В тексте есть Tab. Он перейдёт в следующее поле или дополнит имя в терминале.'));
   if (c.bad.length) {
-        const shown = c.bad.slice(0, 6).map(charName).join(', ') + (c.bad.length > 6 ? ' и другие' : '');
-    const a = alertBox('danger', `Этих символов нет в раскладке ВМ: ${shown}.`);
+    const shown = c.bad.slice(0, 6).map(charName).join(', ') + (c.bad.length > 6 ? ' и другие' : '');
+    const a = alertBox('danger', secret ? 'В тексте есть символы, которых нет в раскладке ВМ.' : `Этих символов нет в раскладке ВМ: ${shown}.`);
     if (c.fixable) {
       const b = h('button', 'link', 'Заменить похожими');
       b.addEventListener('click', () => onFix(fixLookalikes(text)));

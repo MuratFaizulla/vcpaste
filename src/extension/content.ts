@@ -69,7 +69,16 @@ if (!w.__vcPasteLoaded) {
    * a shortcut in the guest). They are held back, Esc stops. The panel renews its lock all the time,
    * so the keyboard cannot stay locked if the panel disappears.
    */
+  let float: { host: HTMLElement; button: HTMLButtonElement; frame: HTMLIFrameElement } | null = null;
   let lockedUntil = 0;
+  // A click into another field would send the rest of a password there
+  for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'touchstart']) {
+    window.addEventListener(type, e => {
+      if (Date.now() >= lockedUntil || (toastHost && e.composedPath().includes(toastHost)) || (float && e.composedPath().includes(float.host))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, { capture: true, passive: false });
+  }
   window.addEventListener('keydown', e => {
     if (!e.isTrusted || Date.now() >= lockedUntil) return;
     e.preventDefault();
@@ -87,7 +96,8 @@ if (!w.__vcPasteLoaded) {
       window.removeEventListener('blur', onBlur);
       done(ok);
     };
-    const onBlur = (): void => finish();
+    // The user may have gone to another console. A keyboard layout switch only takes the focus for a moment.
+    const onBlur = (): void => { setTimeout(() => finish(document.hasFocus()), 300); };
     const onKey = (e: KeyboardEvent): void => { if (e.isTrusted && !e.ctrlKey && !e.shiftKey && !e.metaKey) setTimeout(() => finish(), 30); };
     const limit = setTimeout(() => finish(false), 3000);
     window.addEventListener('keyup', onKey, true);
@@ -97,7 +107,7 @@ if (!w.__vcPasteLoaded) {
   const run = async (): Promise<void> => {
     active = true;
     try {
-      if (!(await released())) { toast('Отпустите Ctrl и Shift и нажмите ещё раз', 'err'); return; }
+      if (!(await released())) { toast('Не напечатано. Отпустите Ctrl и Shift и нажмите ещё раз', 'err'); return; }
       typing();
       lockedUntil = Infinity;
       let r: PasteReply;
@@ -105,7 +115,7 @@ if (!w.__vcPasteLoaded) {
       if (r.state === 'confirm') hideToast();
       else if (r.state === 'error') toast(r.msg, 'err');
       else if (r.state === 'cancelled') toast('Остановлено', 'err');
-      else toast(`Напечатано, символов: ${r.chars}`, 'ok');
+      else toast('Напечатано.', 'ok');
     } catch {
       toast('Расширение обновилось. Перезагрузите вкладку.', 'err');
     } finally {
@@ -127,7 +137,6 @@ if (!w.__vcPasteLoaded) {
   // ---------- Floating button and panel ----------
 
   const SIZE = 44, GAP = 8, EDGE = 12;
-  let float: { host: HTMLElement; button: HTMLButtonElement; frame: HTMLIFrameElement } | null = null;
   let pos: { x: number; y: number } | null = null; // 0..1 of the free space, so it survives resizing
   let before: HTMLElement | null = null;
 

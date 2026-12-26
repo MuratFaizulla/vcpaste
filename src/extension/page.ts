@@ -35,10 +35,12 @@ export function detectConsole(): DetectResult {
  * in the page, so it continues when the popup closes. Only one job at a time.
  * The chunks are kept in the page only until the job ends.
  */
-export function startJob(chunks: string[], delayMs: number): JobStatus | PageResult {
+export function startJob(page: string, title: string, chunks: string[], delayMs: number): JobStatus | PageResult {
   type Job = JobStatus & { timer?: ReturnType<typeof setTimeout>; chunks: string[] };
   const w = window as unknown as { __vcPasteJob?: Job };
   if (w.__vcPasteJob?.running) return { ok: false, msg: 'Текст уже печатается.' };
+  // Same tab, same document, but the page may have switched to another VM
+  if (location.href !== page || document.title.trim().slice(0, 80) !== title) return { ok: false, msg: 'В этом окне теперь другая ВМ. Ничего не напечатано.' };
 
   const widgetOf = (el: Element): WmksWidget | undefined => {
     const $ = window.jQuery;
@@ -55,12 +57,32 @@ export function startJob(chunks: string[], delayMs: number): JobStatus | PageRes
   const job: Job = { running: true, sent: 0, total: chunks.length, cancelled: false, chunks };
   w.__vcPasteJob = job;
 
+  let hiddenSince: number | undefined;
   const step = (): void => {
     if (job.cancelled || job.sent >= job.total) {
       job.running = false;
       job.chunks = [];
       return;
     }
+    if (location.href !== page) {
+      job.error = 'Печать остановлена: в этом окне открылась другая ВМ. Проверьте, что успело напечататься.';
+      job.running = false;
+      job.chunks = [];
+      return;
+    }
+    // Never type where nobody is looking: wait for the user, but not for long
+    if (document.hidden) {
+      hiddenSince ??= Date.now();
+      if (Date.now() - hiddenSince > 30_000) {
+        job.error = 'Печать остановлена: консоль была скрыта дольше 30 секунд. Проверьте, что успело напечататься.';
+        job.running = false;
+        job.chunks = [];
+        return;
+      }
+      job.timer = setTimeout(step, 250);
+      return;
+    }
+    hiddenSince = undefined;
     try {
       target.sendInputString(job.chunks[job.sent]);
       job.sent++;
@@ -103,10 +125,12 @@ export function cancelJob(): JobStatus | null {
  * modifier stays pressed between strokes, on cancel or on errors. Runs in the page,
  * so it continues when the popup closes. Only one job at a time.
  */
-export function startKeyJob(strokes: number[][], delayMs: number): JobStatus | PageResult {
+export function startKeyJob(page: string, title: string, strokes: number[][], delayMs: number): JobStatus | PageResult {
   type Job = JobStatus & { timer?: ReturnType<typeof setTimeout>; strokes: number[][] };
   const w = window as unknown as { __vcPasteJob?: Job };
   if (w.__vcPasteJob?.running) return { ok: false, msg: 'Текст уже печатается.' };
+  // Same tab, same document, but the page may have switched to another VM
+  if (location.href !== page || document.title.trim().slice(0, 80) !== title) return { ok: false, msg: 'В этом окне теперь другая ВМ. Ничего не напечатано.' };
 
   const widgetOf = (el: Element): WmksWidget | undefined => {
     const $ = window.jQuery;
@@ -125,8 +149,26 @@ export function startKeyJob(strokes: number[][], delayMs: number): JobStatus | P
   w.__vcPasteJob = job;
 
   const finish = (): void => { job.running = false; job.strokes = []; };
+  // Release modifiers the guest may still see as held (Ctrl+Shift+V, or Alt+Tab while typing was paused)
+  const release = (): void => { for (const code of [0x1d, 0x11d, 0x2a, 0x36, 0x38, 0x138]) { try { vscan(code, 0); } catch { /* ignore */ } } };
+  let hiddenSince: number | undefined;
   const step = (): void => {
     if (job.cancelled || job.sent >= job.total) return finish();
+    if (location.href !== page) {
+      job.error = 'Печать остановлена: в этом окне открылась другая ВМ. Проверьте, что успело напечататься.';
+      return finish();
+    }
+    // Never type where nobody is looking: wait for the user, but not for long
+    if (document.hidden) {
+      hiddenSince ??= Date.now();
+      if (Date.now() - hiddenSince > 30_000) {
+        job.error = 'Печать остановлена: консоль была скрыта дольше 30 секунд. Проверьте, что успело напечататься.';
+        return finish();
+      }
+      job.timer = setTimeout(step, 250);
+      return;
+    }
+    if (hiddenSince !== undefined) { hiddenSince = undefined; release(); }
     const stroke = job.strokes[job.sent];
     const pressed: number[] = [];
     try {
@@ -140,8 +182,7 @@ export function startKeyJob(strokes: number[][], delayMs: number): JobStatus | P
     job.sent++;
     job.timer = setTimeout(step, delayMs);
   };
-  // Release modifiers the guest may still see as held (e.g. from the Ctrl+Shift+V shortcut)
-  for (const code of [0x1d, 0x11d, 0x2a, 0x36, 0x38, 0x138]) { try { vscan(code, 0); } catch { /* ignore */ } }
+  release();
   step();
   return { running: job.running, sent: job.sent, total: job.total, cancelled: false, error: job.error };
 }

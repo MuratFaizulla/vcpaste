@@ -58,6 +58,7 @@ async function follow(t: Target, start: () => Promise<unknown>): Promise<boolean
   } catch (e) {
     note(errorMessage(e), 'err');
     tell({ type: 'error', msg: errorMessage(e) });
+    void connect(); // the page may show another VM now: show its name
     return false;
   } finally {
     running = false;
@@ -105,13 +106,20 @@ function show(view: 'home' | 'detail' | 'edit'): void {
 
 function refreshPaste(): void {
   const c = checkText(text.value, settings.layout);
-  showChecks($('checks'), c, text.value, t => { text.value = t; refreshPaste(); }, enter.checked);
+  showChecks($('checks'), c, text.value, t => { text.value = t; refreshPaste(); }, enter.checked, $<HTMLInputElement>('hide').checked);
   $('send').textContent = c.danger.length ? 'Всё равно напечатать' : 'Напечатать';
   $('send').classList.toggle('risk', c.danger.length > 0);
 }
 text.addEventListener('input', refreshPaste);
 enter.addEventListener('change', refreshPaste);
-$('hide').addEventListener('change', () => text.classList.toggle('masked', $<HTMLInputElement>('hide').checked));
+$('hide').addEventListener('change', () => { text.classList.toggle('masked', $<HTMLInputElement>('hide').checked); refreshPaste(); });
+// A hidden text is most likely a password: do not keep it in a panel nobody uses
+let forget: ReturnType<typeof setTimeout> | undefined;
+window.addEventListener('blur', () => {
+  clearTimeout(forget);
+  if ($<HTMLInputElement>('hide').checked) forget = setTimeout(() => { text.value = ''; refreshPaste(); }, 60_000);
+});
+window.addEventListener('focus', () => clearTimeout(forget));
 $('fromClip').addEventListener('click', async () => {
   try {
     text.value = trimEnd(await navigator.clipboard.readText());
@@ -122,7 +130,10 @@ $('fromClip').addEventListener('click', async () => {
 $('send').addEventListener('click', async () => {
   const value = trimEnd(text.value);
   if (!value) { note('Вставьте текст в поле.', 'err'); text.focus(); return; }
-  if (await type(value + (enter.checked ? '\n' : ''))) { text.value = ''; refreshPaste(); }
+  const pressEnter = enter.checked;
+  enter.checked = false; // the panel stays open: the next text must not get an Enter by surprise
+  if (await type(value + (pressEnter ? '\n' : ''))) text.value = '';
+  refreshPaste();
 });
 text.addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('send').click(); }
@@ -303,6 +314,26 @@ async function offerHotkey(host: string): Promise<void> {
   });
 }
 
+/** Finds the console of this tab and shows its name. */
+async function connect(): Promise<void> {
+  const id = embedded ? (await chrome.tabs.getCurrent())?.id : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+  if (id === undefined) return;
+  const found = await findConsole(id);
+  if ('error' in found) {
+    target = null;
+    $('target').dataset.kind = 'none';
+    $('tState').textContent = '';
+    $('tTitle').textContent = found.error;
+    $('tDetail').textContent = found.detail;
+    return;
+  }
+  target = found.target;
+  $('target').dataset.kind = 'ready';
+  $('tTitle').textContent = $('tTitle').title = target.vm || target.host;
+  $('tDetail').textContent = target.vm ? target.host : '';
+  $('tState').textContent = 'Консоль готова';
+}
+
 async function init(): Promise<void> {
   if (!(await mayShow())) { document.body.replaceChildren(); return; }
   document.body.classList.toggle('embedded', embedded);
@@ -318,21 +349,10 @@ async function init(): Promise<void> {
   const { tab } = await chrome.storage.session.get('tab') as { tab?: string };
   openTab(TABS.some(([t]) => t === tab) ? tab! : embedded ? 'tabCmds' : 'tabPaste');
 
-  const id = embedded ? (await chrome.tabs.getCurrent())?.id : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
-  if (id === undefined) return;
-  const found = await findConsole(id);
-  if ('error' in found) {
-    $('target').dataset.kind = 'none';
-    $('tTitle').textContent = found.error;
-    $('tDetail').textContent = found.detail;
-    return;
-  }
-  target = found.target;
-  $('target').dataset.kind = 'ready';
-  $('tTitle').textContent = $('tTitle').title = target.vm || target.host;
-  $('tDetail').textContent = target.vm ? target.host : '';
-  $('tState').textContent = 'Консоль готова';
-  void offerHotkey(target.host);
-  if ((await getStatus(target))?.running) void follow(target, async () => undefined);
+  await connect();
+  if (target && (await getStatus(target))?.running) void follow(target, async () => undefined);
+  if (target) void offerHotkey((target as Target).host);
+  // The panel stays in the page: check the VM again each time it is opened
+  if (embedded) window.addEventListener('focus', () => { if (!running) void connect(); });
 }
 void init();

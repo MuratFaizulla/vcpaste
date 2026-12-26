@@ -10,9 +10,9 @@
 <main>
   <div id="checks" aria-live="polite"></div>
   <label for="text">Будет напечатано</label>
-  <textarea id="text" spellcheck="false"></textarea>
+  <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+  <label class="check"><input type="checkbox" id="hide"> Скрыть текст</label>
   <div id="msg" class="error" aria-live="polite"></div>
-  <progress id="bar" hidden></progress>
   <div class="actions"><button id="no" class="outline">Отмена</button><button id="yes" class="primary">Напечатать</button></div>
 </main>
 <script src="confirm.js"></script>

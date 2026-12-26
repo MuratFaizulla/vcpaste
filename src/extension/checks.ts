@@ -64,6 +64,9 @@ export function checkText(raw: string, layout: string): CheckResult {
   };
 }
 
+/** One word without spaces: may be a password, so it is not shown on screen at once. */
+export const maybeSecret = (text: string): boolean => /^\S{4,128}$/.test(trimEnd(text));
+
 export const needsConfirm = (c: CheckResult): boolean => c.tooLong || c.tab || c.lines > 1 || c.bad.length > 0 || c.danger.length > 0;
 
 /** Readable names for characters that are hard to see. */
