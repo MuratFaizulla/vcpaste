@@ -12,11 +12,11 @@
     "test:e2e": "npm run build && node --import tsx --test test/e2e/*.e2e.ts"
   },
   "devDependencies": {
-    "@types/chrome": "^0.3.6",
-    "@types/node": "^26.6.5",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "playwright": "^1.63.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "playwright": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
   }
 }
