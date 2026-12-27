@@ -5,6 +5,9 @@ export interface Command { id: string; name: string; group: string; template: st
 const c = (id: string, group: string, name: string, template: string): Command => ({ id, group, name, template });
 
 // All commands are one line, so nothing runs before the user presses Enter.
+// Most only show something. Changes are limited to setting up a new VM (network, VMware Tools,
+// SSH/RDP, name). Never add commands that touch disks, delete data, stop services or restart the VM:
+// a test refuses them.
 // "Статический IP" for Linux keeps the previous files in /root.
 const NETPLAN = '/etc/netplan/99-vcpaste.yaml';
 
@@ -34,7 +37,11 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
     + `elif command -v zypper; then zypper -n install openssh; else yum install -y openssh-server; fi; systemctl enable --now sshd || systemctl enable --now ssh; ss -tln | grep :22'`),
   c('l2-host', 'Linux', 'Имя ВМ', 'sudo hostnamectl set-hostname {Имя ВМ:name}; hostnamectl'),
   c('l2-df', 'Linux', 'Диски', 'df -h; lsblk'),
-  c('l2-restart', 'Linux', 'Перезапустить службу', 'sudo systemctl restart {Служба:name}; systemctl status {Служба:name} --no-pager'),
+  c('l2-load', 'Linux', 'Нагрузка и память', 'uptime; free -h'),
+  c('l2-dns', 'Linux', 'Какой DNS', 'cat /etc/resolv.conf'),
+  c('l2-ports', 'Linux', 'Открытые порты', 'ss -tuln'),
+  c('l2-tools-v', 'Linux', 'Работает ли VMware Tools', 'vmware-toolbox-cmd -v; systemctl status vmtoolsd --no-pager'),
+  c('l2-status', 'Linux', 'Состояние службы', 'systemctl status {Служба:name} --no-pager'),
   c('l2-log', 'Linux', 'Журнал службы', 'sudo journalctl -u {Служба:name} -n 50 --no-pager'),
 
   c('w2-net', 'Windows', 'Показать сеть', 'ipconfig /all'),
@@ -50,6 +57,10 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
     `powershell -NoProfile -Command "Set-ItemProperty 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 0; Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'"`),
   c('w2-ping', 'Windows', 'Разрешить ping', 'netsh advfirewall firewall add rule name="Ping IPv4" protocol=icmpv4:8,any dir=in action=allow'),
   c('w2-host', 'Windows', 'Имя ВМ (после перезагрузки)', `powershell -NoProfile -Command "Rename-Computer -NewName '{Имя ВМ:name}'"`),
+  c('w2-os', 'Windows', 'Какая система', 'powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,LastBootUpTime"'),
+  c('w2-df', 'Windows', 'Диски', 'powershell -NoProfile -Command "Get-Volume"'),
+  c('w2-ports', 'Windows', 'Открытые порты', 'netstat -ano | findstr LISTENING'),
+  c('w2-status', 'Windows', 'Состояние службы', `powershell -NoProfile -Command "Get-Service '{Служба:name}'"`),
   c('w2-veeam', 'Windows', 'Службы Veeam', 'powershell -NoProfile -Command "Get-Service Veeam*"'),
 
   c('n2-nslookup', 'Сеть', 'nslookup: проверить DNS', 'nslookup {Имя=google.com}'),
@@ -60,10 +71,13 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
   c('n2-port-w', 'Сеть', 'Открыт ли порт (Windows)', `powershell -NoProfile -Command "Test-NetConnection '{Адрес}' -Port {Порт:port=443}"`),
   c('n2-trace-l', 'Сеть', 'Маршрут до адреса (Linux)', 'tracepath -n {Адрес=8.8.8.8}'),
   c('n2-trace-w', 'Сеть', 'Маршрут до адреса (Windows)', 'tracert -d {Адрес=8.8.8.8}'),
+  c('n2-arp-l', 'Сеть', 'Соседи в сети (Linux)', 'ip neigh'),
+  c('n2-arp-w', 'Сеть', 'Соседи в сети (Windows)', 'arp -a'),
 ];
 
-/** Built-in commands of versions before 1.5. Copies that the user did not change are replaced. */
+/** Built-in commands of earlier versions. Copies that the user did not change are replaced. */
 const OLD_COMMANDS: Readonly<Record<string, string>> = {
+  'l2-restart': 'sudo systemctl restart {Служба:name}; systemctl status {Служба:name} --no-pager',
   'l-ip': 'ip -br a',
   'l-tmpip': 'sudo ip addr add {IP-адрес:ip}/{Префикс:prefix=24} dev {Интерфейс:name=ens192}',
   'l-gw': 'sudo ip route replace default via {Шлюз:ip}',
@@ -92,7 +106,8 @@ const OLD_COMMANDS: Readonly<Record<string, string>> = {
 export function upgradeCommands(saved: readonly Command[]): Command[] {
   const kept = saved.filter(cmd => OLD_COMMANDS[cmd.id] !== cmd.template);
   if (kept.length === saved.length) return [...saved];
-  return [...DEFAULT_COMMANDS.filter(d => !kept.some(k => k.id === d.id)), ...kept];
+  const builtIn = new Set(DEFAULT_COMMANDS.map(d => d.id));
+  return [...DEFAULT_COMMANDS.map(d => kept.find(k => k.id === d.id) ?? d), ...kept.filter(k => !builtIn.has(k.id))];
 }
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.length <= max ? v : null);

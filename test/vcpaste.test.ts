@@ -114,3 +114,27 @@ test('built-in commands: three groups, one line each, unique ids', () => {
   assert.equal(new Set(DEFAULT_COMMANDS.map(c => c.id)).size, DEFAULT_COMMANDS.length);
   for (const c of DEFAULT_COMMANDS) assert.ok(!c.template.includes('\n'), c.id);
 });
+
+test('built-in commands never touch disks, delete data, stop services or restart the VM', () => {
+  const forbidden = new RegExp([
+    String.raw`\brm\b(?! /etc/netplan/99-vcpaste\.yaml )`, // only the file this command set wrote itself
+    String.raw`\b(mkfs|wipefs|shred|dd|fdisk|sfdisk|gdisk|parted|mkswap|umount|truncate|diskpart|chkdsk|bcdedit|kill|pkill|userdel|passwd)\b`,
+    String.raw`\b(pv|vg|lv)(remove|reduce|create)\b`,
+    String.raw`\b(shutdown|poweroff|halt|reboot(?!=R\b))\b|\binit [06]\b`,
+    String.raw`\bsystemctl (stop|disable|mask|kill|restart (?!networking;))`, // Debian applies the address this way
+    String.raw`\b(Restart|Stop|Remove|Clear|Initialize|Uninstall|Disable)-\w+|\bFormat-Volume\b|\b(del|erase|rd|rmdir|format)\s`,
+    String.raw`\b(apt-get|dnf|yum|zypper)( -\w+)* (remove|purge|erase|autoremove|upgrade)\b`,
+  ].join('|'), 'i');
+  for (const bad of ['rm -rf /srv', 'mkfs.ext4 /dev/sdb', 'dd if=a of=/dev/sda', 'lvremove vg/a', 'reboot', 'systemctl stop ssh',
+    'systemctl restart nginx', 'Restart-Computer', 'Remove-Item a', 'Clear-Disk 1', 'format d:', 'diskpart', 'apt-get -y remove a']) assert.match(bad, forbidden);
+  for (const c of DEFAULT_COMMANDS) {
+    assert.doesNotMatch(c.template, forbidden, c.id);
+    assert.deepEqual(checkText(c.template.replace(/\{[^{}]*:?[^{}]*\}/g, 'x'), 'us').danger, [], c.id);
+  }
+});
+test('the removed service restart disappears from saved commands, the order stays', () => {
+  const saved = DEFAULT_COMMANDS.filter(c => c.id !== 'l2-status');
+  const up = upgradeCommands([...saved, { id: 'l2-restart', name: 'Перезапустить службу', group: 'Linux',
+    template: 'sudo systemctl restart {Служба:name}; systemctl status {Служба:name} --no-pager' }]);
+  assert.deepEqual(up, [...DEFAULT_COMMANDS]);
+});
