@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/Manifest-V3-0079b8" alt="Manifest V3">
 </p>
 <p align="center">
+  <a href="https://github.com/MuratFaizulla/vcpaste/releases/latest/download/vcpaste.zip"><b>Скачать</b></a> ·
   <a href="docs/vcpaste-guide.mp4"><b>Видеоинструкция (1:19)</b></a> ·
   <a href="#установка">Установка</a> ·
   <a href="#использование">Использование</a> ·
@@ -43,7 +44,7 @@
 
 ## Установка
 
-1. Скачайте `vcpaste.zip`: [Actions](https://github.com/MuratFaizulla/vcpaste/actions/workflows/ci.yml?query=branch%3Amain) → последний запуск → **Artifacts**. Распакуйте его в постоянную папку `vcpaste`: если её удалить, расширение перестанет работать.
+1. Скачайте [**vcpaste.zip**](https://github.com/MuratFaizulla/vcpaste/releases/latest/download/vcpaste.zip) из последнего релиза и распакуйте. Папку `vcpaste` держите в постоянном месте: если её удалить, расширение перестанет работать.
 2. Откройте `chrome://extensions` и включите **Режим разработчика**.
 3. Нажмите **Загрузить распакованное расширение** и выберите папку `vcpaste`.
 4. Откройте настройки vCPaste, в разделе **Где работает Ctrl+Shift+V** добавьте адрес своего vCenter или vCloud Director, например `vcenter.example.kz`, и подтвердите запрос Chrome.
